@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+class Order extends Model
+{
+    // Urutan status pesanan dari awal sampai akhir.
+    public const STATUSES = [
+        'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
+        'dikonfirmasi' => 'Dikonfirmasi',
+        'diproses' => 'Sedang Dicuci',
+        'siap_diambil' => 'Siap Diambil / Diantar',
+        'selesai' => 'Selesai',
+        'dibatalkan' => 'Dibatalkan',
+    ];
+
+    // Warna label untuk tiap status (lihat partials/badge.blade.php).
+    public const STATUS_CHIPS = [
+        'menunggu_konfirmasi' => 'warn',
+        'dikonfirmasi' => 'info',
+        'diproses' => 'info',
+        'siap_diambil' => 'ok',
+        'selesai' => 'ok',
+        'dibatalkan' => 'muted',
+    ];
+
+    public const PAYMENT_STATUSES = [
+        'belum_bayar' => 'Belum Bayar',
+        'menunggu_verifikasi' => 'Menunggu Verifikasi',
+        'lunas' => 'Lunas',
+    ];
+
+    public const PAYMENT_CHIPS = [
+        'belum_bayar' => 'stop',
+        'menunggu_verifikasi' => 'warn',
+        'lunas' => 'ok',
+    ];
+
+    // Nilai awal pesanan baru (sama dengan default di migration, supaya langsung terbaca di model).
+    protected $attributes = [
+        'status' => 'menunggu_konfirmasi',
+        'payment_status' => 'belum_bayar',
+        'payment_method' => 'qris',
+        'total' => 0,
+    ];
+
+    protected $fillable = [
+        'code', 'user_id', 'access_token', 'customer_name', 'email', 'whatsapp', 'notes', 'is_express', 'on_site', 'status', 'total', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'admin_note',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'estimated_done' => 'date',
+            'paid_at' => 'datetime',
+            'is_express' => 'boolean',
+            'on_site' => 'boolean',
+        ];
+    }
+
+    // Hitung total: jumlah barang, x2 kalau Express, +100K kalau dikerjakan di tempat.
+    public static function calculateTotal(int $itemsTotal, bool $express, bool $onSite): int
+    {
+        $total = $express ? $itemsTotal * config('laundry.express_multiplier') : $itemsTotal;
+
+        return $total + ($onSite ? config('laundry.on_site_fee') : 0);
+    }
+
+    public function itemsTotal(): int
+    {
+        return (int) $this->items->sum('subtotal');
+    }
+
+    // Setiap pesanan baru otomatis dapat token acak untuk link pesanan.
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order) {
+            $order->access_token ??= Str::random(40);
+        });
+    }
+
+    // Link pesanan yang bisa dibuka tanpa login, cth $order->link('pay').
+    public function link(string $page = 'show'): string
+    {
+        return route('customer.orders.' . $page, ['order' => $this, 't' => $this->access_token]);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    public static function generateCode(): string
+    {
+        do {
+            $code = 'MSB-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+        } while (self::where('code', $code)->exists());
+
+        return $code;
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status] ?? $this->status;
+    }
+
+    public function statusColor(): string
+    {
+        return self::STATUS_CHIPS[$this->status] ?? 'muted';
+    }
+
+    public function paymentColor(): string
+    {
+        return self::PAYMENT_CHIPS[$this->payment_status] ?? 'muted';
+    }
+
+    // Pilihan urutan di daftar pesanan (fitur pencarian, filter, urutan).
+    public const SORTS = [
+        'terbaru' => 'Terbaru',
+        'terlama' => 'Terlama',
+        'total_tertinggi' => 'Total tertinggi',
+        'total_terendah' => 'Total terendah',
+    ];
+
+    public function scopeSorted(Builder $query, ?string $sort): Builder
+    {
+        return match ($sort) {
+            'terlama' => $query->oldest(),
+            'total_tertinggi' => $query->orderByDesc('total'),
+            'total_terendah' => $query->orderBy('total'),
+            default => $query->latest(),
+        };
+    }
+
+    // Pencarian kode, nama, WhatsApp, atau email.
+    public function scopeSearch(Builder $query, ?string $term): Builder
+    {
+        return $query->when($term, fn ($q) => $q->where(function ($q) use ($term) {
+            $q->where('code', 'like', "%{$term}%")
+                ->orWhere('customer_name', 'like', "%{$term}%")
+                ->orWhere('whatsapp', 'like', "%{$term}%")
+                ->orWhere('email', 'like', "%{$term}%");
+        }));
+    }
+
+    // Pesanan yang dihitung sebagai pendapatan: lunas dan tidak dibatalkan.
+    public function scopePaid(Builder $query): Builder
+    {
+        return $query->where('payment_status', 'lunas')->where('status', '!=', 'dibatalkan');
+    }
+
+    // Customer masih perlu (atau boleh ulang) upload bukti bayar QRIS.
+    public function canPay(): bool
+    {
+        return $this->payment_status === 'belum_bayar' && $this->status !== 'dibatalkan';
+    }
+
+    public function paymentLabel(): string
+    {
+        return self::PAYMENT_STATUSES[$this->payment_status] ?? $this->payment_status;
+    }
+
+    // Pesanan masih bisa dibatalkan customer hanya saat belum dikonfirmasi.
+    public function canBeCancelled(): bool
+    {
+        return $this->status === 'menunggu_konfirmasi';
+    }
+}

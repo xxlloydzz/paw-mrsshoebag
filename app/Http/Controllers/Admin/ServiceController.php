@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\Service;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+// Data master: layanan & harga. Khusus pemilik.
+class ServiceController extends Controller
+{
+    public const SORTS = [
+        'kategori' => 'Kategori',
+        'nama' => 'Nama A sampai Z',
+        'termurah' => 'Harga termurah',
+        'termahal' => 'Harga termahal',
+    ];
+
+    public function index(Request $request)
+    {
+        $services = Service::with('category')
+            ->when($request->q, fn ($q, $term) => $q->where('name', 'like', "%{$term}%"))
+            ->when($request->kategori, fn ($q, $id) => $q->where('category_id', $id))
+            ->when($request->jenis === 'utama', fn ($q) => $q->where('is_addon', false))
+            ->when($request->jenis === 'tambahan', fn ($q) => $q->where('is_addon', true))
+            ->when($request->status === 'aktif', fn ($q) => $q->where('is_active', true))
+            ->when($request->status === 'nonaktif', fn ($q) => $q->where('is_active', false));
+
+        match ($request->urut) {
+            'nama' => $services->orderBy('name'),
+            'termurah' => $services->orderBy('price'),
+            'termahal' => $services->orderByDesc('price'),
+            default => $services->orderBy(Category::select('sort_order')->whereColumn('categories.id', 'services.category_id'))->orderBy('price'),
+        };
+
+        return view('admin.services.index', [
+            'services' => $services->paginate(15)->withQueryString(),
+            'categories' => Category::ordered()->get(),
+            'sorts' => self::SORTS,
+        ]);
+    }
+
+    public function create()
+    {
+        return view('admin.services.form', [
+            'service' => new Service(['is_active' => true, 'duration_days' => 3, 'unit' => 'pcs']),
+            'categories' => Category::ordered()->get(),
+            'units' => Service::UNITS,
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        Service::create($this->validated($request));
+
+        return redirect()->route('admin.services.index')->with('success', 'Layanan berhasil ditambahkan.');
+    }
+
+    public function edit(Service $service)
+    {
+        return view('admin.services.form', [
+            'service' => $service,
+            'categories' => Category::ordered()->get(),
+            'units' => Service::UNITS,
+        ]);
+    }
+
+    public function update(Request $request, Service $service)
+    {
+        $service->update($this->validated($request));
+
+        return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' berhasil diperbarui.');
+    }
+
+    public function destroy(Service $service)
+    {
+        $service->delete(); // riwayat pesanan tetap aman: nama & harga sudah disalin ke order_items
+
+        return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' dihapus.');
+    }
+
+    private function validated(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+            'category_id' => 'required|exists:categories,id',
+            'description' => 'nullable|string|max:300',
+            'price' => 'required|integer|min:0',
+            'price_max' => 'nullable|integer|gt:price',
+            'unit' => ['required', Rule::in(array_keys(Service::UNITS))],
+            'duration_days' => 'required|integer|min:1|max:30',
+        ], [
+            'name.required' => 'Nama layanan wajib diisi.',
+            'category_id.required' => 'Pilih kategori barang.',
+            'price.required' => 'Harga wajib diisi. Isi 0 kalau harganya "tanya admin".',
+            'price.min' => 'Harga tidak boleh minus.',
+            'price_max.gt' => 'Harga maksimal harus lebih besar dari harga.',
+            'duration_days.max' => 'Lama pengerjaan maksimal 30 hari.',
+        ]);
+        $data['is_active'] = $request->boolean('is_active');
+        $data['is_addon'] = $request->boolean('is_addon');
+
+        return $data;
+    }
+}

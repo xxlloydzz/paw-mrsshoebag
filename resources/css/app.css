@@ -1,0 +1,272 @@
+/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Instrument Serif 400 · body: DM Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, stationery motifs are borrowed from the reference; they carry the owner's real items (category index, pricelist numbers, order ticket) rather than decoration alone */
+
+/* Tailwind CSS v4. Sumber: file ini. Hasil build: public/build (npm run build), atau public/css/app.css (cadangan tanpa npm). */
+@import 'tailwindcss';
+
+@source '../views';
+@source '../../app';
+
+/* ---------- Token brand ----------
+   Chocolate (cokelat) = warna utama dari Linktree toko.
+   Peony (#F4C9D6) dan Champagne (#FBDFA2) = tombol dan elemen kecil. */
+:root {
+    --brand-paper: oklch(97.6% 0.012 70);
+    --brand-paper-2: oklch(95.2% 0.020 72);
+    --brand-paper-3: oklch(90.5% 0.032 74);
+    --brand-ink: oklch(25.5% 0.045 45);
+    --brand-ink-2: oklch(34% 0.050 50);
+    --brand-muted: oklch(47% 0.040 55);
+    --brand-rule: oklch(86% 0.030 60);
+
+    /* Chocolate (warna utama, tidak diubah) */
+    --brand-field: oklch(51.4% 0.063 74);
+    --brand-field-2: oklch(30.8% 0.035 71);
+    --brand-field-ink: oklch(97.6% 0.012 70);
+    --brand-field-muted: oklch(88% 0.025 70);
+    --brand-field-hover: oklch(36.5% 0.038 72);
+
+    /* Peony & Champagne */
+    --brand-peony: #f4c9d6;
+    --brand-peony-deep: #eaa9bd;
+    --brand-peony-soft: #fbe7ed;
+    --brand-champagne: #fbdfa2;
+    --brand-champagne-deep: #f3cb74;
+    --brand-champagne-soft: #fdf0d2;
+
+    /* Status (tetap berbeda warna supaya artinya jelas) */
+    --brand-ok-bg: oklch(93% 0.050 150);
+    --brand-ok-ink: oklch(38% 0.090 150);
+    --brand-stop-bg: oklch(93% 0.040 27);
+    --brand-stop-ink: oklch(45% 0.150 27);
+}
+
+@theme {
+    --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+
+    --color-paper: var(--brand-paper);
+    --color-paper-2: var(--brand-paper-2);
+    --color-paper-3: var(--brand-paper-3);
+    --color-ink: var(--brand-ink);
+    --color-ink-2: var(--brand-ink-2);
+    --color-muted: var(--brand-muted);
+    --color-rule: var(--brand-rule);
+    --color-field: var(--brand-field);
+    --color-field-2: var(--brand-field-2);
+    --color-field-ink: var(--brand-field-ink);
+    --color-field-muted: var(--brand-field-muted);
+    --color-field-hover: var(--brand-field-hover);
+    --color-peony: var(--brand-peony);
+    --color-peony-deep: var(--brand-peony-deep);
+    --color-peony-soft: var(--brand-peony-soft);
+    --color-champagne: var(--brand-champagne);
+    --color-champagne-deep: var(--brand-champagne-deep);
+    --color-champagne-soft: var(--brand-champagne-soft);
+    --color-ok-bg: var(--brand-ok-bg);
+    --color-ok-ink: var(--brand-ok-ink);
+    --color-stop-bg: var(--brand-stop-bg);
+    --color-stop-ink: var(--brand-stop-ink);
+
+    --radius-card: 14px;
+    --radius-control: 8px;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --text-display: clamp(3rem, 5vw + 1rem, 6rem);
+    --text-display--line-height: 0.95;
+    --text-section: clamp(2.5rem, 3vw + 1rem, 4.25rem);
+    --text-section--line-height: 1;
+}
+
+/* Font disimpan di public/fonts, jadi tidak butuh internet saat demo. */
+@font-face { font-family: 'Instrument Serif'; src: url('/fonts/instrument-serif.woff') format('woff'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('/fonts/dm-sans.woff') format('woff'); font-weight: 100 1000; font-style: normal; font-display: swap; }
+
+/* ---------- Dasar ---------- */
+@layer base {
+    html, body { overflow-x: clip; }
+    html { scroll-padding-top: 6rem; }
+    body { @apply bg-paper text-ink font-sans antialiased; line-height: 1.55; }
+    ::selection { background: var(--color-peony); color: var(--color-ink); }
+    :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+    .on-dark :focus-visible { outline-color: var(--color-champagne); }
+    .on-dark .on-light :focus-visible { outline-color: var(--color-ink); }
+    h1, h2, h3 { @apply font-display font-normal; letter-spacing: -0.01em; line-height: 1; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+    p { text-wrap: pretty; }
+    [hidden] { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- Motif "toko permen": kertas kotak, tepi bergelombang, kotak catur, garis ---------- */
+@utility paper-grid {
+    background-color: var(--color-paper);
+    background-image:
+        linear-gradient(var(--color-peony-soft) 1px, transparent 1px),
+        linear-gradient(90deg, var(--color-peony-soft) 1px, transparent 1px);
+    background-size: 28px 28px;
+}
+@utility stripes {
+    background-image: repeating-linear-gradient(90deg, var(--color-peony) 0 18px, var(--color-peony-soft) 18px 36px);
+}
+/* Tepi bawah bergelombang (scallop). Elemennya perlu relative/sticky. Warna: --scallop */
+@utility scallop-b {
+    &::after {
+        content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; pointer-events: none;
+        background: radial-gradient(circle at 12px 0, var(--scallop, var(--color-field-2)) 11.5px, transparent 12px) 0 0 / 24px 12px repeat-x;
+    }
+}
+/* Tepi atas bergelombang */
+@utility scallop-t {
+    &::before {
+        content: ''; position: absolute; left: var(--scallop-inset, 0); right: var(--scallop-inset, 0); bottom: 100%; height: 12px; pointer-events: none;
+        background: radial-gradient(circle at 12px 12px, var(--scallop, var(--color-field-2)) 11.5px, transparent 12px) 0 0 / 24px 12px repeat-x;
+    }
+}
+/* Bayangan lembut untuk foto polaroid */
+@utility lift { box-shadow: 0 18px 40px -20px var(--color-ink); }
+/* Pita kotak-kotak cokelat & peony */
+@utility checks {
+    height: 22px;
+    background:
+        conic-gradient(var(--color-field-2) 25%, var(--color-peony) 0 50%, var(--color-field-2) 0 75%, var(--color-peony) 0) 0 0 / 22px 22px;
+}
+/* Baris lubang tiket di atas kartu */
+@utility punched {
+    &::before {
+        content: ''; position: absolute; left: 12px; right: 12px; top: -11px; height: 22px; pointer-events: none;
+        background: radial-gradient(circle, var(--punch, var(--color-field-2)) 10px, transparent 10.5px) 0 0 / 34px 22px repeat-x;
+    }
+}
+
+/* ---------- Komponen yang dipakai berulang ---------- */
+@layer components {
+    .wrap { @apply mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-16; }
+
+    /* Tombol utama: peony, teks cokelat */
+    .btn {
+        @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-control border-[1.5px] border-ink bg-peony px-5 text-sm font-bold whitespace-nowrap text-ink no-underline;
+        transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+    .btn:hover { @apply bg-peony-deep; }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled, .btn[aria-disabled='true'] { @apply cursor-not-allowed opacity-55; transform: none; }
+
+    /* Tombol kedua: champagne */
+    .btn-quiet {
+        @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-control border-[1.5px] border-ink bg-champagne px-4 text-sm font-bold whitespace-nowrap text-ink no-underline;
+        transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+    .btn-quiet:hover { @apply bg-champagne-deep; }
+    .btn-quiet:active { transform: translateY(1px); }
+    .btn-quiet:disabled { @apply cursor-not-allowed opacity-55; }
+    .btn-lg { @apply min-h-13 px-7 text-base; }
+
+    .btn-text { @apply inline-flex min-h-11 cursor-pointer items-center bg-transparent p-0 font-bold underline decoration-peony-deep decoration-2 underline-offset-4; }
+    .btn-text:hover { @apply decoration-ink; }
+    .btn-text:active { @apply opacity-70; }
+    .btn-danger { @apply text-stop-ink decoration-stop-ink; }
+
+    /* Formulir */
+    .field { @apply grid min-w-0 content-start gap-1.5; }
+    .label { @apply text-sm font-bold text-ink-2; }
+    .input {
+        @apply min-h-12 w-full min-w-0 rounded-control border-[1.5px] border-rule bg-paper px-3.5 py-2.5 text-ink;
+        transition: border-color 120ms var(--ease-out);
+    }
+    textarea.input { @apply min-h-24; }
+    .input:hover { @apply border-muted; }
+    .input:focus-visible { @apply border-ink; outline-color: var(--color-peony-deep); outline-offset: 1px; outline-width: 3px; }
+    .input:disabled { @apply cursor-not-allowed bg-paper-2 opacity-70; }
+    .input[aria-invalid='true'] { @apply border-stop-ink; }
+    .help { @apply text-sm text-muted; }
+    .error { @apply text-sm font-bold text-stop-ink; }
+    .check { @apply flex min-h-11 cursor-pointer items-start gap-3 py-2; }
+    .check input { @apply mt-0.5 size-5 shrink-0 accent-field-2; }
+
+    /* Kartu & panel: garis cokelat tipis seperti kartu menu */
+    .card { @apply min-w-0 rounded-card border-[1.5px] border-ink bg-paper p-5 sm:p-6; }
+    .well { @apply min-w-0 rounded-card bg-champagne-soft p-5 sm:p-6; }
+    .card-title { @apply mb-4 text-2xl leading-tight; }
+    .stat { @apply mt-1 font-display text-4xl leading-none tabular-nums; }
+
+    /* Label status */
+    .badge { @apply inline-flex min-h-6 items-center rounded-full border border-current/25 px-2.5 text-xs font-bold whitespace-nowrap; }
+    .badge-warn { @apply bg-champagne text-ink; }
+    .badge-info { @apply bg-peony text-ink; }
+    .badge-ok { @apply bg-ok-bg text-ok-ink; }
+    .badge-stop { @apply bg-stop-bg text-stop-ink; }
+    .badge-muted { @apply bg-paper-3 text-ink-2; }
+
+    /* Tabel: di layar kecil berubah jadi tumpukan kartu */
+    .table-wrap { @apply min-w-0 overflow-x-auto; }
+    .table { @apply w-full border-collapse text-left text-sm; }
+    .table th { @apply border-b-[1.5px] border-ink px-3 py-2.5 text-xs font-bold text-ink-2 whitespace-nowrap; }
+    .table td { @apply border-b border-rule px-3 py-3 align-top; }
+    .table tbody tr:hover td { @apply bg-peony-soft; }
+    .table .sub { @apply mt-0.5 block text-xs text-muted; }
+    .table tfoot td { @apply border-b-0 py-2; }
+    @media (width < 48rem) {
+        .table.restack thead { @apply sr-only; }
+        .table.restack tr { @apply grid grid-cols-2 gap-x-4 gap-y-2 border-b border-rule py-3; }
+        .table.restack td { @apply border-0 p-0; }
+        .table.restack td::before { content: attr(data-l); @apply block text-xs text-muted; }
+        .table.restack td.wide { @apply col-span-2; }
+    }
+
+    /* Tombol halaman */
+    .pill {
+        @apply inline-flex min-h-11 items-center rounded-full border-[1.5px] border-rule px-4 text-sm font-bold whitespace-nowrap no-underline;
+        transition: border-color 120ms var(--ease-out);
+    }
+    .pill:hover { @apply border-ink; }
+    .pill[aria-disabled='true'] { @apply text-muted; }
+
+    /* Langkah booking & progres pesanan */
+    .steps { @apply grid grid-cols-5 gap-2; }
+    .steps li { @apply text-xs leading-tight text-muted; }
+    .steps li::before { content: ''; @apply mb-2 block h-2 rounded-full border border-rule bg-paper; }
+    .steps li.done { @apply text-ink-2; }
+    .steps li.done::before { @apply border-ink bg-field-2; }
+    .steps li.now::before { @apply border-ink bg-peony; }
+    .steps li.now { @apply font-bold text-ink; }
+
+    /* Pilihan treatment (radio/checkbox berbentuk kartu) */
+    .option {
+        @apply grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-control border-[1.5px] border-rule bg-paper p-4;
+        transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+    }
+    .option:hover { @apply border-muted; }
+    .option:has(input:checked) { @apply border-ink bg-peony-soft; }
+    .option:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+    .option input { @apply mt-1 size-5 accent-field-2; }
+
+    /* Pesan setelah aksi */
+    .flash { @apply mb-6 rounded-control border-[1.5px] px-4 py-3 text-sm; }
+    .flash-ok { @apply border-ok-ink bg-ok-bg text-ok-ink; }
+    .flash-stop { @apply border-stop-ink bg-stop-bg text-stop-ink; }
+    .flash-info { @apply border-ink bg-peony-soft text-ink; }
+
+    .note { @apply rounded-control bg-champagne-soft px-4 py-3 text-sm text-ink-2; }
+
+    /* Isian yang belum diisi pemilik (cth jam buka) */
+    .fill { @apply rounded bg-champagne px-1.5 text-ink; }
+
+    /* Navigasi panel */
+    .side-link {
+        @apply flex min-h-11 items-center rounded-control px-3 text-sm font-bold text-field-ink no-underline;
+        transition: background-color 120ms var(--ease-out);
+    }
+    .side-link:hover { @apply bg-field-hover; }
+    .side-link:active { @apply bg-field; }
+    .side-link[aria-current='page'] { @apply bg-peony text-ink; }
+
+    /* Lencana harga berbentuk bunga (pricelist) */
+    .blob {
+        @apply grid aspect-square w-28 place-content-center p-3 text-center text-ink;
+        border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%;
+    }
+}
