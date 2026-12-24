@@ -36,7 +36,7 @@
                 @foreach ($categories as $category)
                     <tr>
                         <td data-l="Urutan" class="num md:text-right">{{ $category->sort_order }}</td>
-                        <td data-l="Kategori" class="font-bold">{{ $category->name }}<span class="sub font-normal">?kategori={{ $category->slug }}</span></td>
+                        <td data-l="Kategori" class="font-bold">{{ $category->name }}</td>
                         <td data-l="Contoh isi" class="wide">{{ $category->description }}</td>
                         <td data-l="Layanan" class="num md:text-right">{{ $category->services_count }}</td>
                         <td data-l="Tampil"><span class="badge {{ $category->is_active ? 'badge-ok' : 'badge-muted' }}">{{ $category->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
