@@ -11,8 +11,8 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | 1 | Vitro Ramadhanta Mawardi | 102042500132 |
 | 2 | Callysta Dasnisywara Saraswati | 102042500013 |
 | 3 | M. Ikhsan Ibni Ulwan | 102042530005 |
-| 2 | Rahmadiyati Solihah | 102042500194 |
-| 3 | Syauqi Fathurrahman | 102042500012 |
+| 4 | Rahmadiyati Solihah | 102042500194 |
+| 5 | Syauqi Fathurrahman | 102042500012 |
 
 ## Teknologi
 
@@ -21,9 +21,9 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | Framework | Laravel 13 (PHP 8.3+, disarankan 8.4) |
 | Database | MySQL (Laragon) |
 | Frontend | Blade + Tailwind CSS v4 (Vite) |
-| Data awal | Migration + seeder (akun demo, 7 kategori, 45 layanan, 30 pesanan contoh) |
+| Data awal | Migration + seeder (akun demo, 7 kategori, 45 layanan, 7 bahan beserta takaran contoh, 30 pesanan contoh) |
 | Export PDF | `barryvdh/laravel-dompdf` (opsional, otomatis fallback ke halaman siap cetak) |
-| Pengujian | PHPUnit, 20 tes fitur (`php artisan test`) |
+| Pengujian | PHPUnit, 45 tes fitur (`php artisan test`) |
 
 ## Fitur Utama
 
@@ -31,12 +31,12 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 |---|---|---|
 | 1 | Login dan manajemen sesi | `AuthController`, halaman `/login` |
 | 2 | Hak akses berbasis peran (Admin, Staf, Customer) | `EnsureRole`, `routes/web.php`, `resources/views/layouts/panel.blade.php` |
-| 3 | CRUD 3 data master (Kategori, Layanan, Akun) | `Admin/CategoryController`, `ServiceController`, `UserController` |
-| 4 | Alur transaksi dan pelacakan status pesanan & pembayaran | Booking -> menunggu konfirmasi -> dikonfirmasi -> diproses -> siap diambil -> selesai |
-| 5 | Perhitungan biaya otomatis | `(harga + treatment tambahan) x jumlah`, Express 2x, on-site +Rp100.000 (`Order::calculateTotal`) |
-| 6 | Laporan penjualan dan export CSV / PDF | `Admin/ReportController` |
-| 7 | Pencarian, filter, dan pengurutan data | Pesanan, layanan, kategori, akun, customer, dan riwayat pesanan customer |
-| 8 | Validasi input dan pesan error berbahasa Indonesia | Semua form autentikasi, booking, dan panel admin |
+| 3 | CRUD 4 data master (Kategori, Layanan, Akun, Bahan) | `Admin/CategoryController`, `ServiceController`, `UserController`, `MaterialController` |
+| 4 | Alur transaksi dan pelacakan status pesanan & pembayaran | Booking online atau input staf di toko (`Admin/OrderController::store`) -> menunggu konfirmasi -> dikonfirmasi -> diproses -> siap diambil -> selesai |
+| 5 | Perhitungan biaya otomatis | `(harga + treatment tambahan) x jumlah`, Express 2x, on-site +Rp100.000 (`Order::calculateTotal`). Layanan berharga rentang / "Tanya admin" baru bisa dibayar setelah admin menandai harganya final. Stok bahan terpotong otomatis (`takaran x jumlah barang`) saat pesanan mulai dikerjakan (`StockService`) |
+| 6 | Laporan penjualan & stok bahan, export CSV / PDF | `Admin/ReportController` |
+| 7 | Pencarian, filter, dan pengurutan data | Pesanan, stok bahan, layanan, kategori, akun, customer, dan riwayat pesanan customer |
+| 8 | Validasi input dan pesan error berbahasa Indonesia | Semua form autentikasi, booking, dan panel admin, pesan bawaan di `lang/id/` |
 | 9 | Dashboard ringkas sesuai peran | Dashboard admin (dengan pendapatan), dashboard staf, dan dashboard customer |
 | 10 | Tampilan responsif (ponsel dan desktop) | Tailwind CSS v4 dengan font lokal di `public/fonts` |
 
@@ -46,8 +46,8 @@ Akun berikut otomatis dibuat saat menjalankan seeder:
 
 | Peran | Email | Password | Hak Akses |
 |---|---|---|---|
-| Admin | `admin@mrsshoebag.com` | `admin123` | Semua menu: dashboard & pendapatan, pesanan, laporan & export, layanan, kategori, customer, akun admin & staf |
-| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan) dan kelola pesanan |
+| Admin | `admin@mrsshoebag.com` | `admin123` | Semua menu: dashboard & pendapatan, pesanan, stok & data bahan, laporan & export, layanan, kategori, customer, akun admin & staf |
+| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, catat stok bahan |
 | Customer | `budi@example.com` | `password` | Booking, riwayat pesanan saya, dan profil |
 
 Akun customer tambahan dari seeder: `sari@example.com` dan `dimas@example.com` (password: `password`). Tamu juga dapat booking tanpa akun melalui tautan pesanan bertoken rahasia.
@@ -122,7 +122,7 @@ Buka aplikasi di browser: http://127.0.0.1:8000
 
 ## Pengujian
 
-Jalankan seluruh 20 tes fitur menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
+Jalankan seluruh 45 tes fitur menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
 
 ```bash
 php artisan test
@@ -144,17 +144,19 @@ php artisan test
 app/
 ├── Http/
 │   ├── Controllers/
-│   │   ├── Admin/        # Panel toko (dashboard, pesanan, laporan, layanan, kategori, customer, akun)
+│   │   ├── Admin/        # Panel toko (dashboard, pesanan, stok bahan, laporan, layanan, kategori, customer, akun)
 │   │   └── Customer/     # Booking, pembayaran QRIS, dashboard & profil customer
 │   └── Middleware/       # EnsureRole & EnsureCustomer
-├── Models/               # User, Category, Service, Order, OrderItem
-└── Services/             # GoogleReviews, WhatsAppService, OrderNotifier
+├── Models/               # User, Category, Service, Order, OrderItem, Material, StockMovement
+└── Services/             # BookingService, StockService, GoogleReviews, WhatsAppService, OrderNotifier
 database/
-├── migrations/           # Skema users (+role, phone), categories, services, orders, order_items
-└── seeders/              # DatabaseSeeder (akun demo, pricelist, pesanan contoh)
+├── migrations/           # Skema users (+role, phone), categories, services, orders, order_items,
+│                         # materials, material_service (takaran), stock_movements
+└── seeders/              # DatabaseSeeder (akun demo, pricelist, pesanan contoh), MaterialSeeder (stok & takaran contoh)
 resources/
 ├── css/app.css           # Tailwind CSS v4 & token warna brand
 └── views/                # Blade (layouts, partials, admin, customer, auth, emails)
 tests/
-└── Feature/              # HakAksesTest, DataMasterTest, BookingDanLaporanTest
+└── Feature/              # HakAksesTest, DataMasterTest, BookingDanLaporanTest, AturanBookingDanLoginTest,
+                          # InputPesananStafTest, StokBahanTest
 ```
