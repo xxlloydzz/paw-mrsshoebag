@@ -94,12 +94,15 @@ class OrderController extends Controller
         $this->authorizeOrder($request, $order);
         abort_unless($order->canPay(), 403);
 
+        $maxMb = config('laundry.proof_max_mb');
+
         $request->validate([
-            'payment_proof' => 'required|image|max:4096',
+            'payment_proof' => 'required|image|max:' . $maxMb * 1024, // aturan max memakai KB
         ], [
             'payment_proof.required' => 'Upload screenshot bukti pembayaran QRIS.',
             'payment_proof.image' => 'Bukti bayar harus berupa gambar (JPG/PNG).',
-            'payment_proof.max' => 'Ukuran gambar maksimal 4 MB.',
+            'payment_proof.max' => "Ukuran gambar maksimal {$maxMb} MB.",
+            'payment_proof.uploaded' => "Gambar gagal diupload. Pastikan ukurannya maksimal {$maxMb} MB, lalu coba lagi.",
         ]);
 
         if ($order->payment_proof) {

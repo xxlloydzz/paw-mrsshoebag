@@ -25,6 +25,7 @@ return [
     // Pembayaran QRIS: simpan gambar QRIS toko di public/images/qris.png
     'qris_image' => env('QRIS_IMAGE', 'images/qris.png'),
     'qris_merchant' => env('QRIS_MERCHANT', 'MRS SHOE AND BAG'),
+    'proof_max_mb' => 10, // ukuran maksimal gambar bukti bayar. Batas PHP-nya di config/php/upload.ini
 
     // Ulasan Google Maps (Places API New). Kosongkan key = bagian ulasan disembunyikan.
     'google_places_key' => env('GOOGLE_PLACES_API_KEY'),

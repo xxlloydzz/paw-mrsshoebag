@@ -23,7 +23,7 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | Frontend | Blade + Tailwind CSS v4 (Vite) |
 | Data awal | Migration + seeder (akun demo, 7 kategori, 45 layanan, 7 bahan beserta takaran contoh, 30 pesanan contoh) |
 | Export PDF | `barryvdh/laravel-dompdf` (opsional, otomatis fallback ke halaman siap cetak) |
-| Pengujian | PHPUnit, 45 tes fitur (`php artisan test`) |
+| Pengujian | PHPUnit, 47 tes fitur (`php artisan test`) |
 
 ## Fitur Utama
 
@@ -118,11 +118,13 @@ Buka aplikasi di browser: http://127.0.0.1:8000
 - Jika `npm run build` belum dijalankan, aplikasi tetap tampil normal karena memakai CSS cadangan di `public/css/app.css`.
 - Saat mengedit class Tailwind di file Blade, jalankan `npm run dev` di terminal kedua agar CSS ikut terkompilasi otomatis.
 - Jika `barryvdh/laravel-dompdf` tidak terpasang, tombol Export PDF tetap berfungsi dengan membuka versi siap cetak (`Ctrl+P` lalu simpan sebagai PDF).
+- Bukti bayar maksimal 10 MB (`proof_max_mb` di `config/laundry.php`). Batas upload PHP diatur di `config/php/upload.ini` dan otomatis dipakai oleh `php artisan serve`, jadi `php.ini` tidak perlu diubah.
+- Hasil uji black box ada di `docs/Hasil-Uji-Black-Box.pdf`.
 - Semua font disimpan secara lokal di `public/fonts`, jadi aplikasi tetap bisa didemokan tanpa koneksi internet.
 
 ## Pengujian
 
-Jalankan seluruh 45 tes fitur menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
+Jalankan seluruh 47 tes fitur menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
 
 ```bash
 php artisan test

@@ -5,8 +5,12 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\User;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 // Alur transaksi inti (booking -> konfirmasi -> verifikasi bayar), perhitungan otomatis, dan laporan.
@@ -48,6 +52,36 @@ class BookingDanLaporanTest extends TestCase
 
         $this->get(route('customer.orders.show', $order))->assertNotFound();
         $this->get($order->link('show'))->assertOk();
+    }
+
+    public function test_bukti_bayar_maksimal_10_mb(): void
+    {
+        Storage::fake('public');
+        $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+        $gambar = fn (int $kb) => UploadedFile::fake()->image('bukti.png')->size($kb);
+
+        $this->post($order->link('upload-proof'), ['payment_proof' => $gambar(10 * 1024 + 1)])
+            ->assertSessionHasErrors(['payment_proof' => 'Ukuran gambar maksimal 10 MB.']);
+        $this->assertSame('belum_bayar', $order->fresh()->payment_status);
+
+        $this->post($order->link('upload-proof'), ['payment_proof' => $gambar(10 * 1024)])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('menunggu_verifikasi', $order->payment_status);
+        Storage::disk('public')->assertExists($order->payment_proof);
+    }
+
+    // PHP harus menerima file yang lebih besar dari batas aplikasi, supaya pesan errornya dari aplikasi.
+    public function test_batas_php_lebih_besar_dari_batas_aplikasi(): void
+    {
+        $this->assertContains('PHP_INI_SCAN_DIR', ServeCommand::$passthroughVariables);
+
+        // Jalankan PHP dengan pengaturan yang sama seperti "php artisan serve", lalu tanya batasnya.
+        $hasil = Process::env(['PHP_INI_SCAN_DIR' => $_ENV['PHP_INI_SCAN_DIR']])
+            ->run([PHP_BINARY, '-r', 'echo (int) ini_get("upload_max_filesize"), " ", (int) ini_get("post_max_size");'])->output();
+        [$upload, $post] = explode(' ', $hasil);
+
+        $this->assertGreaterThan(config('laundry.proof_max_mb'), (int) $upload);
+        $this->assertGreaterThan((int) $upload, (int) $post);
     }
 
     public function test_staf_mengonfirmasi_dan_memverifikasi_pembayaran(): void
