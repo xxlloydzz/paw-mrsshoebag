@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Material;
 use App\Models\Service;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,6 +47,7 @@ class ServiceController extends Controller
     {
         return view('admin.services.form', [
             'service' => new Service(['is_active' => true, 'duration_days' => 3, 'unit' => 'pcs']),
+            'materials' => Material::orderBy('name')->get(),
             'categories' => Category::ordered()->get(),
             'units' => Service::UNITS,
         ]);
@@ -53,7 +55,8 @@ class ServiceController extends Controller
 
     public function store(Request $request)
     {
-        Service::create($this->validated($request));
+        $data = $this->validated($request);
+        $this->syncMaterials(Service::create($data), $request);
 
         return redirect()->route('admin.services.index')->with('success', 'Layanan berhasil ditambahkan.');
     }
@@ -61,7 +64,8 @@ class ServiceController extends Controller
     public function edit(Service $service)
     {
         return view('admin.services.form', [
-            'service' => $service,
+            'service' => $service->load('materials'),
+            'materials' => Material::orderBy('name')->get(),
             'categories' => Category::ordered()->get(),
             'units' => Service::UNITS,
         ]);
@@ -70,6 +74,7 @@ class ServiceController extends Controller
     public function update(Request $request, Service $service)
     {
         $service->update($this->validated($request));
+        $this->syncMaterials($service, $request);
 
         return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' berhasil diperbarui.');
     }
@@ -79,6 +84,20 @@ class ServiceController extends Controller
         $service->delete(); // riwayat pesanan tetap aman: nama & harga sudah disalin ke order_items
 
         return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' dihapus.');
+    }
+
+    // Simpan takaran bahan: materials[id bahan] = jumlah per 1 satuan layanan. Kosong / 0 = tidak dipakai.
+    private function syncMaterials(Service $service, Request $request): void
+    {
+        if (! $request->has('materials')) {
+            return;
+        }
+
+        $recipe = Material::whereIn('id', array_keys($request->input('materials')))->pluck('id')
+            ->mapWithKeys(fn ($id) => [$id => ['qty' => round((float) $request->input("materials.{$id}"), 2)]])
+            ->filter(fn ($pivot) => $pivot['qty'] > 0);
+
+        $service->materials()->sync($recipe->all());
     }
 
     private function validated(Request $request): array
@@ -91,6 +110,8 @@ class ServiceController extends Controller
             'price_max' => 'nullable|integer|gt:price',
             'unit' => ['required', Rule::in(array_keys(Service::UNITS))],
             'duration_days' => 'required|integer|min:1|max:30',
+            'materials' => 'sometimes|array',
+            'materials.*' => 'nullable|numeric|min:0|max:100000',
         ], [
             'name.required' => 'Nama layanan wajib diisi.',
             'category_id.required' => 'Pilih kategori barang.',
@@ -99,6 +120,7 @@ class ServiceController extends Controller
             'price_max.gt' => 'Harga maksimal harus lebih besar dari harga.',
             'duration_days.max' => 'Lama pengerjaan maksimal 30 hari.',
         ]);
+        unset($data['materials']); // disimpan terpisah di syncMaterials()
         $data['is_active'] = $request->boolean('is_active');
         $data['is_addon'] = $request->boolean('is_addon');
 

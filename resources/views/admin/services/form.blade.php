@@ -61,6 +61,24 @@
         </div>
     </div>
 
+    @if ($materials->isNotEmpty())
+        <fieldset class="well">
+            <legend class="sr-only">Takaran bahan</legend>
+            <h2 class="text-2xl">Takaran bahan</h2>
+            <p class="mt-1 mb-4 text-sm text-muted">Bahan yang habis untuk 1 satuan layanan ini. Kosongkan kalau tidak dipakai.</p>
+            <div class="grid gap-4 sm:grid-cols-2">
+                @foreach ($materials as $material)
+                    @php $key = 'materials.' . $material->id; @endphp
+                    <div class="field">
+                        <label class="label" for="m{{ $material->id }}">{{ $material->name }} ({{ $material->unit }})</label>
+                        <input class="input num" id="m{{ $material->id }}" name="materials[{{ $material->id }}]" type="number" inputmode="decimal" min="0" step="any" value="{{ old($key, $service->materials->find($material->id)?->pivot->qty) }}" @error($key) aria-invalid="true" @enderror>
+                        @error($key)<span class="error">{{ $message }}</span>@enderror
+                    </div>
+                @endforeach
+            </div>
+        </fieldset>
+    @endif
+
     <div>
         <label class="check"><input type="checkbox" name="is_addon" value="1" @checked(old('is_addon', $service->is_addon))><span><strong>Treatment tambahan</strong>, cth Re-Touch atau Coloring, dipilih setelah treatment utama</span></label>
         <label class="check"><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $service->is_active))><span><strong>Aktif</strong>, tampil di halaman booking</span></label>

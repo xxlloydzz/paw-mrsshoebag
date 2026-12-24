@@ -14,13 +14,15 @@ class OrderNotifier
     {
         $order->loadMissing('items');
 
-        // 1. Email
+        // 1. Email (pesanan yang diinput staf boleh tanpa email)
         $emailSent = false;
-        try {
-            Mail::to($order->email)->send(new OrderMail($order, $subject));
-            $emailSent = true;
-        } catch (\Throwable $e) {
-            Log::error('Gagal kirim email pesanan ' . $order->code . ': ' . $e->getMessage());
+        if ($order->email) {
+            try {
+                Mail::to($order->email)->send(new OrderMail($order, $subject));
+                $emailSent = true;
+            } catch (\Throwable $e) {
+                Log::error('Gagal kirim email pesanan ' . $order->code . ': ' . $e->getMessage());
+            }
         }
 
         // 2. WhatsApp otomatis (kalau Fonnte aktif)

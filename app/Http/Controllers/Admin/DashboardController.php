@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Material;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class DashboardController extends Controller
             'readyOrders' => $countByStatus['siap_diambil'] ?? 0,
             'countByStatus' => $countByStatus,
             'statuses' => Order::STATUSES,
+            'lowMaterials' => Material::low()->orderBy('name')->get(),
             'latestOrders' => Order::with('items')->latest()->take(6)->get(),
         ];
 

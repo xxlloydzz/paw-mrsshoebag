@@ -50,19 +50,26 @@ Route::middleware(['auth', EnsureCustomer::class])
     });
 
 // ---------- PANEL TOKO (admin & staf) ----------
-// Staf: dashboard dan pesanan (transaksi harian).
-// Admin: semua menu staf + laporan, layanan, kategori, customer, dan akun pengguna.
+// Staf: dashboard, pesanan (transaksi harian), dan stok bahan.
+// Admin: semua menu staf + laporan, layanan, kategori, data bahan, customer, dan akun pengguna.
 Route::middleware(['auth', 'role:admin,staf'])
     ->prefix('admin')->name('admin.')
     ->group(function () {
         Route::get('/dashboard', [Admin\DashboardController::class, 'index'])->name('dashboard');
 
         Route::get('/orders', [Admin\OrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/create', [Admin\OrderController::class, 'create'])->name('orders.create');
+        Route::post('/orders', [Admin\OrderController::class, 'store'])->name('orders.store');
         Route::get('/orders/{order}', [Admin\OrderController::class, 'show'])->name('orders.show');
         Route::put('/orders/{order}', [Admin\OrderController::class, 'update'])->name('orders.update');
         Route::post('/orders/{order}/confirm', [Admin\OrderController::class, 'confirm'])->name('orders.confirm');
         Route::post('/orders/{order}/verify-payment', [Admin\OrderController::class, 'verifyPayment'])->name('orders.verify-payment');
         Route::post('/orders/{order}/notify', [Admin\OrderController::class, 'notify'])->name('orders.notify');
+
+        // Stok bahan: staf melihat dan mencatat keluar-masuk, admin juga mengelola daftar bahannya (di bawah).
+        Route::get('/materials', [Admin\MaterialController::class, 'index'])->name('materials.index');
+        Route::get('/materials/{material}', [Admin\MaterialController::class, 'show'])->whereNumber('material')->name('materials.show');
+        Route::post('/materials/{material}/stock', [Admin\MaterialController::class, 'adjust'])->name('materials.adjust');
 
         // ----- Khusus admin -----
         Route::middleware('role:admin')->group(function () {
@@ -73,6 +80,7 @@ Route::middleware(['auth', 'role:admin,staf'])
             Route::resource('services', Admin\ServiceController::class)->except('show');
             Route::resource('categories', Admin\CategoryController::class)->except('show');
             Route::resource('users', Admin\UserController::class)->except('show');
+            Route::resource('materials', Admin\MaterialController::class)->except('index', 'show');
 
             Route::get('/customers', [Admin\CustomerController::class, 'index'])->name('customers.index');
         });

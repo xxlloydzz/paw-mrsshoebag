@@ -6,6 +6,7 @@
     $menu = [
         ['admin.dashboard', 'admin.dashboard', 'Dashboard', ['admin', 'staf']],
         ['admin.orders.index', 'admin.orders.*', 'Pesanan', ['admin', 'staf']],
+        ['admin.materials.index', 'admin.materials.*', 'Stok bahan', ['admin', 'staf']],
         ['admin.reports.index', 'admin.reports.*', 'Laporan', ['admin']],
         ['admin.services.index', 'admin.services.*', 'Layanan & harga', ['admin']],
         ['admin.categories.index', 'admin.categories.*', 'Kategori barang', ['admin']],

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Service extends Model
 {
@@ -37,9 +38,27 @@ class Service extends Model
         return $this->belongsTo(Category::class);
     }
 
+    // Bahan yang dipakai per 1 satuan layanan (takaran di pivot qty).
+    public function materials(): BelongsToMany
+    {
+        return $this->belongsToMany(Material::class)->withPivot('qty');
+    }
+
     public function unitLabel(): string
     {
         return self::UNITS[$this->unit] ?? $this->unit;
+    }
+
+    // Hanya ukuran luas (m²) yang boleh desimal. Sepatu, tas, seat, dll. dihitung utuh.
+    public function allowsFraction(): bool
+    {
+        return $this->unit === 'm2';
+    }
+
+    // Jumlah yang ditagih. Aturannya sama dengan cleanQty() di halaman booking.
+    public function cleanQty(float $qty): float
+    {
+        return $this->allowsFraction() ? round($qty, 2) : max(1, round($qty));
     }
 
     // Harga untuk ditampilkan: "Rp 55.000", "Rp 300.000 sampai 500.000", "Rp 15.000 / m²", atau "Tanya admin".

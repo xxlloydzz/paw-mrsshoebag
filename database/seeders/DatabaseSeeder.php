@@ -129,6 +129,9 @@ class DatabaseSeeder extends Seeder
             );
         }
 
+        // ---------- Stok bahan & takaran per layanan ----------
+        $this->call(MaterialSeeder::class);
+
         // ---------- Pesanan contoh 30 hari terakhir, supaya dashboard & laporan berisi ----------
         if (Order::exists()) {
             return;

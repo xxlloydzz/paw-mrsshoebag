@@ -29,7 +29,7 @@
     @endisset
 
     <div class="head">
-        <h1>Laporan Penjualan Mrs. Shoe & Bag</h1>
+        <h1>Laporan Penjualan & Stok Mrs. Shoe & Bag</h1>
         <div class="muted">Periode {{ $from->translatedFormat('j F Y') }} sampai {{ $to->translatedFormat('j F Y') }}. Dicetak {{ now()->translatedFormat('j F Y, H.i') }}.</div>
     </div>
 
@@ -50,6 +50,18 @@
                 <tr><td>{{ $row->service_name }}</td><td class="r">{{ rtrim(rtrim(number_format($row->jumlah, 2, ',', '.'), '0'), ',') }}</td><td class="r">Rp {{ number_format($row->nilai, 0, ',', '.') }}</td></tr>
             @empty
                 <tr><td colspan="3" class="muted">Belum ada data.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <h2>Stok bahan</h2>
+    <table class="list">
+        <thead><tr><th>Bahan</th><th class="r">Masuk</th><th class="r">Dipakai pesanan</th><th class="r">Sisa sekarang</th><th class="r">Batas minimum</th></tr></thead>
+        <tbody>
+            @forelse ($materials as $material)
+                <tr><td>{{ $material->name }}</td><td class="r">{{ $material->qtyLabel((float) $material->stock_in) }}</td><td class="r">{{ $material->qtyLabel($material->stock_used) }}</td><td class="r">{{ $material->qtyLabel($material->stock) }}</td><td class="r">{{ $material->qtyLabel($material->min_stock) }}</td></tr>
+            @empty
+                <tr><td colspan="5" class="muted">Belum ada data bahan.</td></tr>
             @endforelse
         </tbody>
     </table>

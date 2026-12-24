@@ -4,6 +4,10 @@
 @section('heading', 'Halo, ' . auth()->user()->name)
 @section('subheading', auth()->user()->isOwner() ? 'Ringkasan toko dan pendapatan 30 hari terakhir.' : 'Pekerjaan yang perlu ditangani hari ini.')
 
+@section('actions')
+    <a class="btn" href="{{ route('admin.orders.create') }}">Input pesanan</a>
+@endsection
+
 @section('content')
 {{-- Pekerjaan hari ini: dilihat staf dan pemilik --}}
 <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -20,6 +24,20 @@
         </div>
     @endforeach
 </dl>
+
+@if ($lowMaterials->isNotEmpty())
+    <section class="well mt-6" aria-labelledby="low-title">
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="low-title" class="text-2xl">Stok bahan menipis</h2>
+            <a class="text-sm font-bold underline underline-offset-4" href="{{ route('admin.materials.index', ['stok' => 'menipis']) }}">Lihat stok</a>
+        </div>
+        <ul class="grid gap-2 text-sm">
+            @foreach ($lowMaterials as $material)
+                <li class="flex justify-between gap-3"><a class="font-bold underline underline-offset-4" href="{{ route('admin.materials.show', $material) }}">{{ $material->name }}</a><span class="num">sisa {{ $material->qtyLabel($material->stock) }}, minimum {{ $material->qtyLabel($material->min_stock) }}</span></li>
+            @endforeach
+        </ul>
+    </section>
+@endif
 
 {{-- Angka uang: hanya pemilik --}}
 @if (auth()->user()->isOwner())

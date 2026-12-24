@@ -3,13 +3,11 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
-use App\Models\Category;
 use App\Models\Order;
-use App\Models\Service;
+use App\Services\BookingService;
 use App\Services\OrderNotifier;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class OrderController extends Controller
@@ -23,32 +21,8 @@ class OrderController extends Controller
     // Halaman booking bertahap: pilih barang -> treatment -> treatment tambahan -> bayar.
     public function create(Request $request)
     {
-        // Data untuk JavaScript di halaman booking, dikelompokkan per kategori.
-        $categories = Category::active()->ordered()
-            ->with(['services' => fn ($q) => $q->active()->orderBy('price')])
-            ->get();
-
-        $toArray = fn (Service $s) => [
-            'id' => $s->id,
-            'name' => $s->name,
-            'desc' => $s->description,
-            'price' => $s->price,
-            'unit' => $s->unit,
-            'unitLabel' => $s->unitLabel(),
-            'priceLabel' => $s->priceLabel(),
-            'quote' => (bool) $s->needsQuote(),
-        ];
-
-        $catalog = $categories->map(fn (Category $c) => [
-            'key' => $c->slug,
-            'label' => $c->name,
-            'what' => $c->description,
-            'treatments' => $c->services->where('is_addon', false)->values()->map($toArray),
-            'addons' => $c->services->where('is_addon', true)->values()->map($toArray),
-        ])->filter(fn ($c) => $c['treatments']->isNotEmpty())->values();
-
         return view('customer.orders.create', [
-            'catalog' => $catalog,
+            'catalog' => BookingService::catalog(), // data untuk JavaScript di halaman booking
             'user' => $request->user(),
         ]);
     }
@@ -56,86 +30,12 @@ class OrderController extends Controller
     // Simpan booking, kirim konfirmasi, lalu lanjut ke pembayaran QRIS.
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'customer_name' => 'required|string|max:100',
-            'email' => 'required|email|max:150',
-            'whatsapp' => ['required', 'regex:/^[0-9+\-\s]{9,20}$/'],
-            'notes' => 'nullable|string|max:500',
-            'is_express' => 'nullable|boolean',
-            'on_site' => 'nullable|boolean',
-            'items' => 'required|array|min:1|max:20',
-            'items.*.service_id' => 'required|exists:services,id',
-            'items.*.item_name' => 'required|string|max:100',
-            'items.*.qty' => 'required|numeric|min:0.5|max:500',
-            'items.*.addons' => 'nullable|array',
-            'items.*.addons.*' => 'integer|exists:services,id',
-        ], [
-            'whatsapp.regex' => 'Nomor WhatsApp tidak valid. Contoh: 081234567890',
-            'items.required' => 'Tambahkan minimal 1 barang.',
-            'items.*.item_name.required' => 'Nama barang wajib diisi (contoh: Nike Air Force 1).',
-        ]);
+        $data = $request->validate(
+            ['email' => 'required|email|max:150'] + BookingService::rules(),
+            BookingService::messages(),
+        );
 
-        $order = DB::transaction(function () use ($data, $request) {
-            $order = Order::create([
-                'code' => Order::generateCode(),
-                'user_id' => $request->user()?->id,
-                'customer_name' => $data['customer_name'],
-                'email' => $data['email'],
-                'whatsapp' => WhatsAppService::normalize($data['whatsapp']),
-                'notes' => $data['notes'] ?? null,
-                'is_express' => $request->boolean('is_express'),
-                'on_site' => $request->boolean('on_site'),
-                'status' => 'menunggu_konfirmasi',
-                'payment_method' => 'qris',
-            ]);
-
-            $itemsTotal = 0;
-            $maxDays = 1;
-            $needsQuote = false;
-
-            foreach ($data['items'] as $row) {
-                // Harga selalu diambil dari database, bukan dari form (supaya tidak bisa diakali).
-                $service = Service::active()->main()->find($row['service_id']);
-                if (! $service) {
-                    continue;
-                }
-
-                // Treatment tambahan hanya yang memang milik kategori barang ini.
-                $addons = Service::active()
-                    ->where('is_addon', true)
-                    ->where('category_id', $service->category_id)
-                    ->whereIn('id', $row['addons'] ?? [])
-                    ->get();
-
-                $qty = $service->unit === 'pcs' ? max(1, (int) round($row['qty'])) : (float) $row['qty'];
-                $addonsTotal = (int) $addons->sum('price');
-                $subtotal = (int) round(($service->price + $addonsTotal) * $qty);
-
-                $order->items()->create([
-                    'service_id' => $service->id,
-                    'service_name' => $service->name,
-                    'item_name' => $row['item_name'],
-                    'qty' => $qty,
-                    'unit' => $service->unit,
-                    'price' => $service->price,
-                    'addons' => $addons->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'price' => $a->price])->values()->all(),
-                    'addons_total' => $addonsTotal,
-                    'subtotal' => $subtotal,
-                ]);
-
-                $itemsTotal += $subtotal;
-                $maxDays = max($maxDays, $service->duration_days, (int) $addons->max('duration_days'));
-                $needsQuote = $needsQuote || $service->needsQuote();
-            }
-
-            $order->update([
-                'total' => Order::calculateTotal($itemsTotal, $order->is_express, $order->on_site),
-                'estimated_done' => now()->addDays($order->is_express ? (int) ceil($maxDays / 2) : $maxDays),
-                'admin_note' => $needsQuote ? 'Sebagian harga masih perkiraan (rentang / tanya admin). Admin akan mengonfirmasi harga final.' : null,
-            ]);
-
-            return $order;
-        });
+        $order = BookingService::create($data, ['user_id' => $request->user()?->id]);
 
         // Simpan nomor WA ke profil kalau sebelumnya kosong.
         if ($request->user() && ! $request->user()->phone) {
@@ -143,6 +43,12 @@ class OrderController extends Controller
         }
 
         OrderNotifier::notify($order, 'Booking kamu sudah kami terima');
+
+        // Harga belum final: customer menunggu harga dari toko dulu, belum bayar.
+        if (! $order->canPay()) {
+            return redirect()->to($order->link('show'))
+                ->with('success', 'Booking ' . $order->code . ' berhasil! Toko akan mengonfirmasi harga final sebelum kamu membayar.');
+        }
 
         return redirect()->to($order->link('pay'))
             ->with('success', 'Booking ' . $order->code . ' berhasil! Silakan selesaikan pembayaran lewat QRIS.');

@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Material;
 use App\Models\Order;
 use App\Models\OrderItem;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-// Laporan penjualan per periode + export CSV dan PDF. Khusus pemilik.
+// Laporan penjualan dan stok bahan per periode + export CSV dan PDF. Khusus pemilik.
 class ReportController extends Controller
 {
     public function index(Request $request)
@@ -48,6 +49,12 @@ class ReportController extends Controller
                     $order->paymentLabel(),
                     $order->total,
                 ], ';');
+            }
+
+            fputcsv($out, [], ';');
+            fputcsv($out, ['Stok bahan', 'Satuan', 'Masuk', 'Dipakai pesanan', 'Sisa sekarang', 'Batas minimum'], ';');
+            foreach ($report['materials'] as $material) {
+                fputcsv($out, [$material->name, $material->unit, (float) $material->stock_in, (float) $material->stock_used, $material->stock, $material->min_stock], ';');
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -102,6 +109,14 @@ class ReportController extends Controller
             ->take(8)
             ->get();
 
+        // Stok bahan: jumlah masuk dan dipakai pesanan pada periode ini (tidak ikut filter status pesanan).
+        $inPeriod = fn ($q, array $types) => $q->whereIn('type', $types)->whereBetween('created_at', [$from, $to]);
+        $materials = Material::orderBy('name')
+            ->withSum(['movements as stock_in' => fn ($q) => $inPeriod($q, ['masuk'])], 'amount')
+            ->withSum(['movements as stock_used' => fn ($q) => $inPeriod($q, ['pakai', 'batal'])], 'amount')
+            ->get()
+            ->each(fn ($m) => $m->stock_used = abs((float) $m->stock_used)); // di riwayat tercatat minus
+
         return [
             'from' => $from,
             'to' => $to,
@@ -115,6 +130,7 @@ class ReportController extends Controller
                 'cancelled' => (clone $base)->where('status', 'dibatalkan')->count(),
             ],
             'topServices' => $topServices,
+            'materials' => $materials,
             'orders' => (clone $base)->with('items')->oldest()->get(),
         ];
     }

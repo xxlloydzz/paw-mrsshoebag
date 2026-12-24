@@ -10,6 +10,9 @@ use Illuminate\Support\Str;
 
 class Order extends Model
 {
+    // Catatan otomatis selama harga final belum diisi toko (lihat kolom needs_quote).
+    public const QUOTE_NOTE = 'Sebagian harga masih perkiraan (rentang / tanya admin). Admin akan mengonfirmasi harga final.';
+
     // Urutan status pesanan dari awal sampai akhir.
     public const STATUSES = [
         'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
@@ -48,10 +51,11 @@ class Order extends Model
         'payment_status' => 'belum_bayar',
         'payment_method' => 'qris',
         'total' => 0,
+        'needs_quote' => false,
     ];
 
     protected $fillable = [
-        'code', 'user_id', 'access_token', 'customer_name', 'email', 'whatsapp', 'notes', 'is_express', 'on_site', 'status', 'total', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'admin_note',
+        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
     ];
 
     protected function casts(): array
@@ -61,6 +65,9 @@ class Order extends Model
             'paid_at' => 'datetime',
             'is_express' => 'boolean',
             'on_site' => 'boolean',
+            'needs_quote' => 'boolean',
+            'items_received' => 'boolean',
+            'stock_used_at' => 'datetime',
         ];
     }
 
@@ -94,6 +101,18 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    // Staf/admin yang menginput pesanan di toko. Kosong = booking online.
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    // Bahan yang dipakai pesanan ini.
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 
     public function items(): HasMany
@@ -161,9 +180,17 @@ class Order extends Model
     }
 
     // Customer masih perlu (atau boleh ulang) upload bukti bayar QRIS.
+    // Pesanan yang harganya belum final belum boleh dibayar.
     public function canPay(): bool
     {
-        return $this->payment_status === 'belum_bayar' && $this->status !== 'dibatalkan';
+        return $this->payment_status === 'belum_bayar' && $this->status !== 'dibatalkan'
+            && ! $this->needs_quote && $this->total > 0;
+    }
+
+    // Barang masih perlu diantar customer ke toko (bukan on-site, belum diterima, dan belum dikerjakan).
+    public function needsDropOff(): bool
+    {
+        return ! $this->on_site && ! $this->items_received && in_array($this->status, ['menunggu_konfirmasi', 'dikonfirmasi'], true);
     }
 
     public function paymentLabel(): string

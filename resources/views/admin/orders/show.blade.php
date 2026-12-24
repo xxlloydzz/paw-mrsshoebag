@@ -5,7 +5,7 @@
     <a class="btn-text" href="{{ route('admin.orders.index') }}">Semua pesanan</a>
 @endsection
 @section('heading', 'Pesanan ' . $order->code)
-@section('subheading', 'Masuk ' . $order->created_at->translatedFormat('j F Y, H.i') . ($order->user_id ? ', dari akun customer' : ', booking tanpa akun'))
+@section('subheading', 'Masuk ' . $order->created_at->translatedFormat('j F Y, H.i') . ($order->creator ? ', diinput ' . $order->creator->name : ($order->user_id ? ', dari akun customer' : ', booking tanpa akun')))
 @section('actions')
     @include('partials.status-badge', ['order' => $order])
     @include('partials.payment-badge', ['order' => $order])
@@ -38,6 +38,17 @@
             @endif
         </section>
 
+        @if ($order->stockMovements->isNotEmpty())
+            <section class="card" aria-labelledby="mat">
+                <h2 id="mat" class="card-title">Bahan yang dipakai</h2>
+                <ul class="grid gap-2 text-sm">
+                    @foreach ($order->stockMovements as $move)
+                        <li class="flex justify-between gap-3"><span>{{ $move->material->name }}@if ($move->type === 'batal') <span class="text-muted">(dikembalikan)</span>@endif</span><span class="num font-bold whitespace-nowrap">{{ $move->amountLabel() }}</span></li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         <section class="card" aria-labelledby="upd">
             <h2 id="upd" class="card-title">Perbarui pesanan</h2>
             <form method="POST" action="{{ route('admin.orders.update', $order) }}" class="grid gap-4" novalidate>
@@ -45,7 +56,7 @@
                 <div class="grid gap-4 sm:grid-cols-3">
                     <div class="field">
                         <label class="label" for="st">Status</label>
-                        <select class="input" id="st" name="status">
+                        <select class="input" id="st" name="status" @error('status') aria-invalid="true" @enderror>
                             @foreach ($statuses as $key => $label)
                                 <option value="{{ $key }}" @selected(old('status', $order->status) === $key)>{{ $label }}</option>
                             @endforeach
@@ -69,14 +80,17 @@
                     <div class="field">
                         <label class="label" for="tot">Total final (Rp)</label>
                         <input class="input num" id="tot" name="total" type="number" inputmode="numeric" min="0" step="1000" value="{{ old('total', $order->total) }}" @error('total') aria-invalid="true" @enderror>
-                        @error('total')<span class="error">{{ $message }}</span>@else<span class="help">Ubah bila harga rentang sudah pasti.</span>@enderror
+                        @error('total')<span class="error">{{ $message }}</span>@else<span class="help">{{ $order->needs_quote ? 'Masih perkiraan. Isi harga final.' : 'Ubah bila harganya berubah.' }}</span>@enderror
                     </div>
                     <div class="field sm:col-span-2">
                         <label class="label" for="an">Catatan untuk customer</label>
                         <input class="input" id="an" name="admin_note" value="{{ old('admin_note', $order->admin_note) }}" placeholder="Contoh: sol agak lepas, sudah kami lem ulang">
                     </div>
                 </div>
-                <label class="check"><input type="checkbox" name="notify" value="1" checked> Kirim email dan WhatsApp bila status berubah</label>
+                @if ($order->needs_quote)
+                    <label class="check"><input type="checkbox" name="price_final" value="1" @checked(old('price_final'))> Harga sudah final, customer boleh membayar</label>
+                @endif
+                <label class="check"><input type="checkbox" name="notify" value="1" checked> Kirim email dan WhatsApp bila status berubah atau harga sudah final</label>
                 <p><button class="btn" type="submit">Simpan perubahan</button></p>
             </form>
         </section>
@@ -116,17 +130,19 @@
             <h2 id="cu" class="card-title">Customer</h2>
             <dl class="grid gap-3 text-sm">
                 <div><dt class="text-muted">Nama</dt><dd class="font-bold">{{ $order->customer_name }}</dd></div>
-                <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email }}</dd></div>
+                <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email ?? 'Tidak diisi' }}</dd></div>
                 <div><dt class="text-muted">WhatsApp</dt><dd class="font-bold">+{{ $order->whatsapp }}</dd></div>
                 @if ($order->is_express)<div><dt class="text-muted">Layanan</dt><dd class="font-bold">Express</dd></div>@endif
                 @if ($order->on_site)<div><dt class="text-muted">Pengerjaan</dt><dd class="font-bold">Di tempat</dd></div>@endif
             </dl>
             <div class="mt-4 grid gap-2">
                 <a class="btn-quiet" href="{{ $waLink }}" target="_blank" rel="noopener">Kirim konfirmasi WhatsApp</a>
-                <form method="POST" action="{{ route('admin.orders.notify', $order) }}">
-                    @csrf
-                    <button class="btn-text" type="submit">Kirim ulang email</button>
-                </form>
+                @if ($order->email)
+                    <form method="POST" action="{{ route('admin.orders.notify', $order) }}">
+                        @csrf
+                        <button class="btn-text" type="submit">Kirim ulang email</button>
+                    </form>
+                @endif
             </div>
         </section>
     </aside>

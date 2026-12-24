@@ -1,7 +1,7 @@
 @extends('layouts.panel')
 
 @section('title', 'Laporan')
-@section('heading', 'Laporan penjualan')
+@section('heading', 'Laporan penjualan & stok')
 @section('subheading', $from->translatedFormat('j F Y') . ' sampai ' . $to->translatedFormat('j F Y'))
 @section('actions')
     <a class="btn-quiet" href="{{ route('admin.reports.csv', $filters) }}">Export CSV</a>
@@ -83,4 +83,29 @@
         @endif
     </section>
 </div>
+
+<section class="card mt-6" aria-labelledby="stock-title">
+    <h2 id="stock-title" class="card-title">Stok bahan</h2>
+    @if ($materials->isEmpty())
+        <p class="text-sm text-muted">Belum ada data bahan.</p>
+    @else
+        <div class="table-wrap">
+            <table class="table restack">
+                <thead><tr><th>Bahan</th><th class="text-right">Masuk</th><th class="text-right">Dipakai pesanan</th><th class="text-right">Sisa sekarang</th><th>Kondisi</th></tr></thead>
+                <tbody>
+                    @foreach ($materials as $material)
+                        <tr>
+                            <td data-l="Bahan" class="wide"><a class="font-bold underline underline-offset-4" href="{{ route('admin.materials.show', $material) }}">{{ $material->name }}</a></td>
+                            <td data-l="Masuk" class="num md:text-right">{{ $material->qtyLabel((float) $material->stock_in) }}</td>
+                            <td data-l="Dipakai pesanan" class="num md:text-right">{{ $material->qtyLabel($material->stock_used) }}</td>
+                            <td data-l="Sisa sekarang" class="num font-bold md:text-right">{{ $material->qtyLabel($material->stock) }}</td>
+                            <td data-l="Kondisi"><span class="badge {{ $material->isLow() ? 'badge-stop' : 'badge-ok' }}">{{ $material->isLow() ? 'Menipis' : 'Aman' }}</span></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-4 text-xs text-muted">Masuk dan dipakai dihitung pada periode laporan. Filter status pesanan tidak berlaku untuk stok.</p>
+    @endif
+</section>
 @endsection

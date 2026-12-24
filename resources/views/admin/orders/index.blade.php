@@ -3,6 +3,9 @@
 @section('title', 'Pesanan')
 @section('heading', 'Pesanan')
 @section('subheading', 'Cari, saring, dan urutkan semua booking.')
+@section('actions')
+    <a class="btn" href="{{ route('admin.orders.create') }}">Input pesanan</a>
+@endsection
 
 @section('content')
 {{-- Pencarian, filter, dan urutan --}}
