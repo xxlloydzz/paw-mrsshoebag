@@ -45,6 +45,8 @@
             <div class="mt-4">
                 @if ($order->canPay())
                     <a class="btn w-full" href="{{ $order->link('pay') }}">Bayar dengan QRIS</a>
+                @elseif ($order->needs_quote && $order->status !== 'dibatalkan')
+                    <p class="text-sm text-muted">Menunggu harga final dari toko. Kamu bisa membayar setelah harganya pasti.</p>
                 @elseif ($order->payment_status === 'menunggu_verifikasi')
                     <p class="text-sm text-muted">Bukti bayar sedang diperiksa toko.</p>
                 @endif
@@ -54,7 +56,7 @@
         <section class="well" aria-labelledby="contact">
             <h2 id="contact" class="card-title">Konfirmasi dikirim ke</h2>
             <dl class="grid gap-3 text-sm">
-                <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email }}</dd></div>
+                <div><dt class="text-muted">Email</dt><dd class="font-bold break-all">{{ $order->email ?? 'Tidak diisi' }}</dd></div>
                 <div><dt class="text-muted">WhatsApp</dt><dd class="font-bold">+{{ $order->whatsapp }}</dd></div>
                 <div><dt class="text-muted">Antar ke</dt><dd class="font-bold">{{ config('laundry.store_name') }}</dd></div>
             </dl>

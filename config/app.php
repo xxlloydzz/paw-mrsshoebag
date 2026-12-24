@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => 'Asia/Jakarta', // WIB, supaya tanggal pesanan & laporan sesuai jam toko
 
     /*
     |--------------------------------------------------------------------------

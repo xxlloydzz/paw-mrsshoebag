@@ -20,7 +20,9 @@
                 @if ($order->estimated_done && ! in_array($order->status, ['selesai', 'dibatalkan']))
                     <tr><td style="color:#78716c;padding:3px 0;">Estimasi selesai</td><td align="right">{{ $order->estimated_done->format('d/m/Y') }}</td></tr>
                 @endif
-                <tr><td style="color:#78716c;padding:3px 0;">Antar barang ke</td><td align="right">{{ config('laundry.store_name') }}</td></tr>
+                @if ($order->needsDropOff())
+                    <tr><td style="color:#78716c;padding:3px 0;">Antar barang ke</td><td align="right">{{ config('laundry.store_name') }}</td></tr>
+                @endif
             </table>
 
             <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-top:1px solid #f0ece8;">

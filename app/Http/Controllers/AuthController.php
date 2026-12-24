@@ -3,11 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
+    // Salah password sebanyak ini dalam 1 menit = harus menunggu dulu.
+    private const MAX_LOGIN_ATTEMPTS = 5;
+
     // Ke mana user diarahkan setelah login, sesuai role-nya.
     public static function homeFor(User $user): string
     {
@@ -26,13 +32,24 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
+        // Dibatasi per email + alamat IP, supaya password tidak bisa ditebak terus-menerus.
+        $limitKey = 'login:' . Str::lower($credentials['email']) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($limitKey, self::MAX_LOGIN_ATTEMPTS)) {
+            return back()
+                ->withErrors(['email' => 'Terlalu banyak percobaan login. Coba lagi dalam ' . RateLimiter::availableIn($limitKey) . ' detik.'])
+                ->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::clear($limitKey);
             $request->session()->regenerate();
 
             // Kalau tadi klik "Booking" sebelum login, kembalikan ke halaman booking.
             return redirect()->intended(self::homeFor(Auth::user()))
                 ->with('success', 'Selamat datang, ' . Auth::user()->name . '!');
         }
+
+        RateLimiter::hit($limitKey, 60);
 
         return back()
             ->withErrors(['email' => 'Email atau password salah.'])
@@ -60,7 +77,7 @@ class AuthController extends Controller
         $user = User::create([
             'name' => $data['name'],
             'email' => $data['email'],
-            'phone' => $data['phone'],
+            'phone' => WhatsAppService::normalize($data['phone']),
             'password' => $data['password'], // otomatis di-hash (lihat casts di model User)
             'role' => 'customer',
         ]);

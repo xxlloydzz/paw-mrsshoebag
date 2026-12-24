@@ -40,7 +40,7 @@
             </div>
             <div class="field">
                 <label class="label" for="itemQty">Jumlah <span id="qtyUnit"></span></label>
-                <input class="input" id="itemQty" type="number" inputmode="decimal" min="0.5" step="0.5" value="1">
+                <input class="input" id="itemQty" type="number" inputmode="decimal" min="1" max="500" step="1" value="1">
             </div>
         </div>
     </section>
@@ -117,16 +117,20 @@
 
   // Isi ulang keranjang dari input lama kalau validasi server gagal.
   let cart = (@json(old('items', [])) || []).filter((r) => byId[r.service_id]).map((r) => ({
-    serviceId: Number(r.service_id), itemName: r.item_name, qty: Number(r.qty) || 1, addons: (r.addons || []).map(Number),
+    serviceId: Number(r.service_id), itemName: r.item_name, qty: Number(r.qty) || 1, addons: (r.addons || []).map(Number).filter((a) => byId[a]),
   }));
   let draft = null;
   let step = 1;
-  const lineTotal = (it) => (byId[it.serviceId].price + it.addons.reduce((t, a) => t + byId[a].price, 0)) * it.qty;
+  // Hanya m² yang boleh desimal; barang lain dibulatkan. Aturannya sama dengan Service::cleanQty() di server.
+  const cleanQty = (s, q) => { const n = Number(q) || 1; return s.fraction ? Math.round(n * 100) / 100 : Math.max(1, Math.round(n)); };
+  const lineTotal = (it) => (byId[it.serviceId].price + it.addons.reduce((t, a) => t + byId[a].price, 0)) * cleanQty(byId[it.serviceId], it.qty);
+  const isQuote = (it) => byId[it.serviceId].quote || it.addons.some((a) => byId[a].quote);
 
   function show(n) {
     step = n;
     document.querySelectorAll('[data-screen]').forEach((s) => { s.hidden = Number(s.dataset.screen) !== n; });
     document.querySelectorAll('#steps li').forEach((li, i) => { li.className = i + 1 < n ? 'done' : i + 1 === n ? 'now' : ''; });
+    $('itemQty').disabled = n !== 2; // supaya kolom yang tersembunyi tidak menahan pengiriman form
     if (n === 2) renderTreatments();
     if (n === 3) renderAddons();
     if (n === 4) renderCart();
@@ -151,6 +155,9 @@
   function unit() {
     const s = byId[draft.serviceId];
     $('qtyUnit').textContent = s && s.unit !== 'pcs' ? '(' + s.unitLabel + ')' : '';
+    $('itemQty').min = s && s.fraction ? '0.5' : '1';
+    $('itemQty').step = s && s.fraction ? 'any' : '1';
+    if (s) $('itemQty').value = draft.qty = cleanQty(s, draft.qty);
   }
 
   function renderAddons() {
@@ -168,12 +175,12 @@
       return `<li class="flex items-start justify-between gap-4 border-b border-rule py-4"><div class="min-w-0"><p class="font-display text-2xl">${esc(it.itemName)}</p><p class="text-sm text-muted">${esc(s.name)}${extra}, ${qty}</p>`
         + `<button type="button" class="btn-text btn-danger text-sm" data-remove="${i}">Hapus</button></div><p class="num font-bold whitespace-nowrap">${rp(lineTotal(it))}</p></li>`;
     }).join('') : '<li class="well text-muted">Belum ada barang. Tambah barang untuk mulai.</li>';
-    $('quoteNote').hidden = !cart.some((it) => byId[it.serviceId].quote);
+    $('quoteNote').hidden = !cart.some(isQuote);
   }
 
   function total() {
     const pending = draft && draft.serviceId && step < 4;
-    const items = cart.reduce((t, it) => t + lineTotal(it), 0) + (pending ? lineTotal({ ...draft, qty: Number(draft.qty) || 1 }) : 0);
+    const items = cart.reduce((t, it) => t + lineTotal(it), 0) + (pending ? lineTotal(draft) : 0);
     return (($('isExpress').checked ? items * EXPRESS : items) + ($('onSite').checked ? ON_SITE : 0));
   }
 
@@ -182,7 +189,7 @@
     $('count').textContent = cart.length + (pending ? 1 : 0);
     $('total').textContent = rp(total());
     const b = $('next');
-    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: 'Booking dan bayar QRIS' }[step];
+    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: cart.some(isQuote) ? 'Kirim booking' : 'Booking dan bayar QRIS' }[step];
     b.textContent = label;
     b.disabled = (step === 1 && !cart.length) || (step === 4 && !cart.length);
   }
@@ -205,6 +212,7 @@
   $('treatments').addEventListener('change', (e) => { draft.serviceId = Number(e.target.value); draft.addons = []; unit(); bar(); });
   $('itemName').addEventListener('input', (e) => { draft.itemName = e.target.value; $('itemName').removeAttribute('aria-invalid'); $('itemHelp').textContent = ''; });
   $('itemQty').addEventListener('input', (e) => { draft.qty = Number(e.target.value) || 1; bar(); });
+  $('itemQty').addEventListener('change', () => { unit(); bar(); });
   $('addons').addEventListener('change', () => { draft.addons = [...document.querySelectorAll('#addons input:checked')].map((x) => Number(x.value)); bar(); });
   ['isExpress', 'onSite'].forEach((id) => $(id).addEventListener('change', bar));
 
@@ -213,10 +221,11 @@
     if (step === 2) {
       if (!draft.serviceId) { $('itemHelp').textContent = 'Pilih salah satu treatment di atas.'; return; }
       if (!draft.itemName.trim()) { $('itemName').setAttribute('aria-invalid', 'true'); $('itemHelp').textContent = 'Isi nama atau merek barang.'; $('itemName').focus(); return; }
+      if (!$('itemQty').reportValidity()) return;
       return show(3);
     }
     if (step === 3) {
-      cart.push({ serviceId: draft.serviceId, itemName: draft.itemName.trim(), qty: Number(draft.qty) || 1, addons: draft.addons });
+      cart.push({ serviceId: draft.serviceId, itemName: draft.itemName.trim(), qty: cleanQty(byId[draft.serviceId], draft.qty), addons: draft.addons });
       draft = null;
       return show(4);
     }

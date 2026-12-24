@@ -75,7 +75,9 @@ class WhatsAppService
         if ($order->canPay()) {
             $lines[] = 'Bayar via QRIS: ' . $order->link('pay');
         }
-        $lines[] = 'Silakan antar barang ke toko: ' . config('laundry.store_name');
+        if ($order->needsDropOff()) {
+            $lines[] = 'Silakan antar barang ke toko: ' . config('laundry.store_name');
+        }
         $lines[] = 'Cek status pesanan: ' . $order->link('show');
 
         return implode("\n", $lines);
