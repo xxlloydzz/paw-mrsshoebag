@@ -20,7 +20,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'webhooks/xendit',
         ]);
 
-        // Dipakai di routes/web.php: ->middleware('role:pemilik') atau 'role:pemilik,staf'
+        // Dipakai di routes/web.php: -> middleware('role:pemilik') atau 'role:pemilik,staf'
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
         ]);
