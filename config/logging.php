@@ -8,8 +8,6 @@ use Monolog\Processor\PsrLogMessageProcessor;
 return [
 
     /*
-    | Default Log Channel
-    |
     | Opsi ini menentukan saluran log (log channel) default yang digunakan untuk menulis
     | pesan ke dalam log Anda. Nilai yang diberikan di sini harus sesuai dengan salah satu
     | saluran yang terdapat dalam daftar "channels" yang dikonfigurasikan di bawah ini.
@@ -19,7 +17,6 @@ return [
 
     /*
     | Deprecations Log Channel
-    |
     | Opsi ini menentukan kanal log yang akan digunakan untuk mencatat peringatan
     | terkait fitur PHP maupun pustaka yang sudah usang (deprecated). Hal ini memungkinkan Anda untuk
     | mempersiapkan aplikasi Anda menghadapi versi utama (major version) dependensi yang akan datang.
@@ -31,8 +28,6 @@ return [
     ],
 
     /*
-    | Log Channels
-    |
     | Di sini Anda dapat mengonfigurasi kanal log untuk aplikasi Anda. Laravel
     | menggunakan pustaka pencatatan (logging) PHP Monolog, yang mencakup berbagai
     | penangan (handler) dan pemformat (formatter) log canggih yang dapat Anda gunakan.
