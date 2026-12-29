@@ -8,27 +8,21 @@ use Monolog\Processor\PsrLogMessageProcessor;
 return [
 
     /*
-    |--------------------------------------------------------------------------
     | Default Log Channel
-    |--------------------------------------------------------------------------
     |
-    | This option defines the default log channel that is utilized to write
-    | messages to your logs. The value provided here should match one of
-    | the channels present in the list of "channels" configured below.
-    |
+    | Opsi ini menentukan saluran log (log channel) default yang digunakan untuk menulis
+    | pesan ke dalam log Anda. Nilai yang diberikan di sini harus sesuai dengan salah satu
+    | saluran yang terdapat dalam daftar "channels" yang dikonfigurasikan di bawah ini.
     */
 
     'default' => env('LOG_CHANNEL', 'stack'),
 
     /*
-    |--------------------------------------------------------------------------
     | Deprecations Log Channel
-    |--------------------------------------------------------------------------
     |
-    | This option controls the log channel that should be used to log warnings
-    | regarding deprecated PHP and library features. This allows you to get
-    | your application ready for upcoming major versions of dependencies.
-    |
+    | Opsi ini menentukan kanal log yang akan digunakan untuk mencatat peringatan
+    | terkait fitur PHP maupun pustaka yang sudah usang (deprecated). Hal ini memungkinkan Anda untuk
+    | mempersiapkan aplikasi Anda menghadapi versi utama (major version) dependensi yang akan datang.
     */
 
     'deprecations' => [
@@ -37,16 +31,14 @@ return [
     ],
 
     /*
-    |--------------------------------------------------------------------------
     | Log Channels
-    |--------------------------------------------------------------------------
     |
-    | Here you may configure the log channels for your application. Laravel
-    | utilizes the Monolog PHP logging library, which includes a variety
-    | of powerful log handlers and formatters that you're free to use.
+    | Di sini Anda dapat mengonfigurasi kanal log untuk aplikasi Anda. Laravel
+    | menggunakan pustaka pencatatan (logging) PHP Monolog, yang mencakup berbagai
+    | penangan (handler) dan pemformat (formatter) log canggih yang dapat Anda gunakan.
     |
-    | Available drivers: "single", "daily", "monthly", "slack", "syslog",
-    |                    "errorlog", "monolog", "custom", "stack"
+    | Driver yang tersedia: "single", "daily", "monthly", "slack", "syslog",
+    |                      "errorlog", "monolog", "custom", "stack"
     |
     */
 
