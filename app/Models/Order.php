@@ -17,8 +17,9 @@ class Order extends Model
     public const STATUSES = [
         'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
         'dikonfirmasi' => 'Dikonfirmasi',
-        'diproses' => 'Sedang Dicuci',
-        'siap_diambil' => 'Siap Diambil / Diantar',
+        'diproses' => 'Sedang Dikerjakan',
+        'siap_diambil' => 'Sudah Siap Diambil',
+        'siap_diantar' => 'Sudah Siap Diantar',
         'selesai' => 'Selesai',
         'dibatalkan' => 'Dibatalkan',
     ];
