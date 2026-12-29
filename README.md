@@ -50,11 +50,11 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 |---|---|---|---|
 | Admin | `admin@mrsshoebag.com` | `admin123` | Semua menu: dashboard & pendapatan, pesanan, stok & data bahan, laporan & export, layanan, kategori, customer, akun admin & staf |
 | Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, tandai lunas kasir, catat stok bahan |
-| Customer | `budi@example.com` | `password` | Booking, pembayaran Xendit, riwayat pesanan saya, dan profil |
+| Customer | `budi@example.com` | `password` | Booking, pembayaran Xendit, riwayat pesanan Saya, dan profil |
 
 Akun customer tambahan dari seeder: `sari@example.com` dan `dimas@example.com` (password lokal: `password`). Tamu juga dapat booking tanpa akun melalui tautan pesanan bertoken acak 40 karakter.
 
-Hak akses diatur di `routes/web.php` menggunakan middleware `role:admin,staf` dan `role:admin` (lihat `app/Http/Middleware/EnsureRole.php`).
+Hak akses diatur di `routes/web.php` menggunakan Middleware `role:admin,staf` dan `role:admin` (lihat `app/Http/Middleware/EnsureRole.php`).
 
 ## Cara Menjalankan di Lokal (Windows + Laragon)
 
