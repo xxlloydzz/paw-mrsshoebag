@@ -70,14 +70,14 @@ return [
     ],
 
 
-    'batching' => [
+    'batching' => [ // penyimpanan info sekumpulan job (batch)
         'database' => env('DB_CONNECTION', 'sqlite'),
         'table' => 'job_batches',
     ],
 
 
     'failed' => [
-        'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
+        'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'), // disimpan di database dengan UUID
         'database' => env('DB_CONNECTION', 'sqlite'),
         'table' => 'failed_jobs',
     ],
