@@ -14,15 +14,14 @@ class Order extends Model
     public const QUOTE_NOTE = 'Sebagian harga masih perkiraan (rentang / tanya admin). Admin akan mengonfirmasi harga final.';
 
     // Urutan status pesanan dari awal sampai akhir.
-    public const STATUSES = [
-        'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
-        'dikonfirmasi' => 'Dikonfirmasi',
-        'diproses' => 'Sedang Dikerjakan',
-        'siap_diambil' => 'Sudah Siap Diambil',
-        'siap_diantar' => 'Sudah Siap Diantar',
-        'selesai' => 'Selesai',
-        'dibatalkan' => 'Dibatalkan',
-    ];
+public const STATUSES = [
+    'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
+    'dikonfirmasi' => 'Dikonfirmasi',
+    'diproses' => 'Sedang Dikerjakan',
+    'siap_diambil' => 'Sudah Siap Diambil / Diantar',
+    'selesai' => 'Selesai',
+    'dibatalkan' => 'Dibatalkan',
+];
 
     // Warna label untuk tiap status (lihat partials/badge.blade.php).
     public const STATUS_CHIPS = [
