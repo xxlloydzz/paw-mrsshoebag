@@ -23,12 +23,14 @@ return [
 
     'key' => env('APP_KEY'),
 
+    //kunci lama, agar data yang dienkripsi sebelumnya masih bisa dibaca
     'previous_keys' => [
         ...array_filter(
             explode(',', (string) env('APP_PREVIOUS_KEYS', ''))
         ),
     ],
 
+    // pengaturan mode pemeliharaan (php artisan down)
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
