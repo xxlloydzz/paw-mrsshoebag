@@ -11,7 +11,7 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | 1 | Vitro Ramadhanta Mawardi | 102042500132 |
 | 2 | Callysta Daniswara Saraswati | 102042500013 |
 | 3 | M. Ikhsan Ibni Ulwan | 102042530005 |
-| 4 | Rahmadiyati Solihah | 102042500194 |
+| 4 | Rahmadiyati Sholihah | 102042500194 |
 | 5 | Syauqi Fathurrahman | 102042500012 |
 
 ## Teknologi
