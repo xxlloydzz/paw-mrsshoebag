@@ -3,36 +3,31 @@
 return [
 
     /*
-    |--------------------------------------------------------------------------
     | Default Mailer
-    |--------------------------------------------------------------------------
     |
-    | This option controls the default mailer that is used to send all email
-    | messages unless another mailer is explicitly specified when sending
-    | the message. All additional mailers can be configured within the
-    | "mailers" array. Examples of each type of mailer are provided.
-    |
+    | Opsi ini mengatur layanan pengiriman email (mailer) default yang digunakan untuk mengirim
+    | semua pesan email, kecuali jika layanan lain ditentukan secara eksplisit saat pesan dikirim.
+    | Layanan pengiriman email tambahan dapat dikonfigurasi di dalam array "mailers".
+    | Contoh untuk setiap jenis layanan pengiriman email telah disediakan.
     */
 
     'default' => env('MAIL_MAILER', 'log'),
 
     /*
-    |--------------------------------------------------------------------------
     | Mailer Configurations
-    |--------------------------------------------------------------------------
     |
-    | Here you may configure all of the mailers used by your application plus
-    | their respective settings. Several examples have been configured for
-    | you and you are free to add your own as your application requires.
+    | Di sini Anda dapat mengonfigurasi semua layanan pengiriman email (mailer) yang digunakan oleh aplikasi Anda, beserta
+    | pengaturan masing-masing. Beberapa contoh telah disiapkan untuk
+    | Anda, dan Anda bebas menambahkan konfigurasi sendiri sesuai kebutuhan aplikasi Anda.
     |
-    | Laravel supports a variety of mail "transport" drivers that can be used
-    | when delivering an email. You may specify which one you're using for
-    | your mailers below. You may also add additional mailers if needed.
+    | Laravel mendukung berbagai driver "transport" email yang dapat digunakan
+    | untuk mengirimkan surel. Anda dapat menentukan driver mana yang akan digunakan
+    | untuk layanan pengiriman email Anda di bawah ini. Anda juga dapat menambahkan layanan pengiriman email lainnya jika
+    | diperlukan.
     |
-    | Supported: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
-    |            "postmark", "resend", "log", "array",
-    |            "failover", "roundrobin"
-    |
+    | Yang didukung: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
+    |                "postmark", "resend", "log", "array",
+    |                "failover", "roundrobin"
     */
 
     'mailers' => [
@@ -100,14 +95,11 @@ return [
     ],
 
     /*
-    |--------------------------------------------------------------------------
     | Global "From" Address
-    |--------------------------------------------------------------------------
     |
-    | You may wish for all emails sent by your application to be sent from
-    | the same address. Here you may specify a name and address that is
-    | used globally for all emails that are sent by your application.
-    |
+    | Anda mungkin menginginkan agar semua surel yang dikirim oleh aplikasi Anda berasal dari
+    | alamat yang sama. Di sini, Anda dapat menentukan nama dan alamat yang
+    | digunakan secara global untuk semua surel yang dikirim oleh aplikasi Anda.
     */
 
     'from' => [
