@@ -13,6 +13,7 @@ return [
     |
     */
 
+    //Koneksi queue default, bisa diganti lewat QUEUE_CONNECTION di .env
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     /*
