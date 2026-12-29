@@ -134,7 +134,7 @@ php artisan test
 | `ADMIN_WHATSAPP` | Nomor WhatsApp toko dengan format `62xxx` |
 | `OPENING_HOURS` | Jam buka toko, misalnya `Setiap hari, 10.00 sampai 21.00` |
 | `MAIL_*` | Konfigurasi email konfirmasi pesanan (bawaan: `log`, tersimpan di `storage/logs/laravel.log`) |
-| `FONNTE_TOKEN` | Opsional, token Fonnte untuk mengirim notifikasi WhatsApp otomatis |
+| `FONNTE_TOKEN` | Opsional, token Fonnte untuk mengirim notifikasi WhatsApp secara otomatis |
 | `GOOGLE_PLACES_API_KEY` | Opsional, kunci Google Places API (New) untuk menampilkan ulasan Google Maps di beranda |
 
 ## Struktur Folder Penting
