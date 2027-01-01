@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Services\XenditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 // Menerima notifikasi pembayaran (webhook) otomatis dari server Xendit.
@@ -22,6 +23,29 @@ class XenditWebhookController extends Controller
         }
 
         $payload = $request->all();
+        if (in_array($payload['event'] ?? '', ['refund.succeeded', 'refund.failed'], true)) {
+            $data = $payload['data'] ?? [];
+            if (! is_array($data) || ! is_string($data['id'] ?? null) || ! is_numeric($data['amount'] ?? null)) {
+                return response()->json(['status' => 'ignored']);
+            }
+
+            return DB::transaction(function () use ($payload, $data) {
+                $refund = DB::table('refunds')->where('status', 'diproses')
+                    ->where('proof', $data['id'])->lockForUpdate()->first();
+                if (! $refund || (int) $refund->amount !== (int) $data['amount']) {
+                    return response()->json(['status' => 'ignored']);
+                }
+                $order = Order::withoutGlobalScope('cabang')->findOrFail($refund->order_id);
+                if (($data['reference_id'] ?? '') !== 'refund-'.$order->code.'-'.$refund->id) {
+                    return response()->json(['status' => 'ignored']);
+                }
+                $status = $payload['event'] === 'refund.succeeded' ? 'berhasil' : 'gagal';
+                DB::table('refunds')->where('id', $refund->id)->update(['status' => $status, 'updated_at' => now()]);
+                $order->recordEvent('Refund Xendit '.$status);
+
+                return response()->json(['status' => $status]);
+            });
+        }
         $invoiceId = is_string($payload['id'] ?? null) ? trim($payload['id']) : '';
         $externalId = is_string($payload['external_id'] ?? null) ? trim($payload['external_id']) : '';
         $status = strtoupper((string) ($payload['status'] ?? ''));
@@ -67,7 +91,7 @@ class XenditWebhookController extends Controller
 
         if ($status === 'EXPIRED') {
             if ($order->payment_status === 'belum_bayar' && $order->xendit_invoice_id === $invoiceId) {
-                $order->update(['xendit_invoice_url' => null]);
+                Order::whereKey($order->id)->where('xendit_invoice_id', $invoiceId)->where('payment_status', 'belum_bayar')->update(['xendit_invoice_url' => null]);
             }
 
             return response()->json(['status' => 'expired_acknowledged']);

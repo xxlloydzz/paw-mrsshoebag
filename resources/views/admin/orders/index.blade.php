@@ -40,6 +40,10 @@
             @endforeach
         </select>
     </div>
+    @if(auth()->user()->isOwner()) @include('partials.branch-picker',['all'=>true,'branch'=>request('branch')]) @endif
+    @foreach(['dari','sampai'] as $field)
+    <label class="field">{{ ucfirst($field) }}<input class="input" type="date" name="{{ $field }}" value="{{ request($field) }}"></label>
+    @endforeach
     <div class="flex gap-3">
         <button class="btn" type="submit">Terapkan</button>
         @if (request()->hasAny(['q', 'status', 'bayar', 'urut']))

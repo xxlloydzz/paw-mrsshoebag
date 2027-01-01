@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Material;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\StockService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 // Laporan penjualan dan stok bahan per periode + export CSV dan PDF. Khusus pemilik.
 class ReportController extends Controller
@@ -24,20 +27,24 @@ class ReportController extends Controller
     public function csv(Request $request)
     {
         $report = $this->report($request);
-        $filename = 'laporan-mrsshoebag-' . $report['from']->format('Ymd') . '-' . $report['to']->format('Ymd') . '.csv';
+        $filename = 'laporan-mrsshoebag-'.$report['from']->format('Ymd').'-'.$report['to']->format('Ymd').'.csv';
 
         return response()->streamDownload(function () use ($report) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM: supaya huruf terbaca benar di Excel
 
-            fputcsv($out, ['Laporan Mrs. Shoe & Bag', $report['from']->format('d/m/Y') . ' s.d. ' . $report['to']->format('d/m/Y')], ';');
+            fputcsv($out, ['Laporan Mrs. Shoe & Bag', $report['from']->format('d/m/Y').' s.d. '.$report['to']->format('d/m/Y')], ';');
+            fputcsv($out, ['Cabang', $report['filters']['branch'] ?? 'Semua'], ';');
+            foreach ($report['refunds'] as $refund) {
+                fputcsv($out, ['Refund '.$refund->status, $refund->jumlah, $refund->nominal], ';');
+            }
             fputcsv($out, ['Pesanan', $report['summary']['orders']], ';');
-            fputcsv($out, ['Pesanan lunas', $report['summary']['paidOrders']], ';');
+            fputcsv($out, ['Pembayaran diterima', $report['summary']['paidOrders']], ';');
             fputcsv($out, ['Pendapatan (lunas)', $report['summary']['revenue']], ';');
             fputcsv($out, ['Belum dibayar', $report['summary']['unpaid']], ';');
             fputcsv($out, [], ';');
 
-            $safeCell = static fn (string $v): string => preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
+            $safeCell = static fn (string $v): string => preg_match('/^[=+\-@\t\r]/', $v) ? "'".$v : $v;
 
             fputcsv($out, ['Kode', 'Tanggal', 'Customer', 'WhatsApp', 'Barang', 'Status', 'Pembayaran', 'Total'], ';');
             foreach ($report['orders'] as $order) {
@@ -45,7 +52,7 @@ class ReportController extends Controller
                     $order->code,
                     $order->created_at->format('d/m/Y H:i'),
                     $safeCell($order->customer_name),
-                    '+' . $order->whatsapp,
+                    '+'.$order->whatsapp,
                     $order->items->count(),
                     $order->statusLabel(),
                     $order->paymentLabel(),
@@ -54,7 +61,7 @@ class ReportController extends Controller
             }
 
             fputcsv($out, [], ';');
-            fputcsv($out, ['Stok bahan', 'Satuan', 'Masuk', 'Dipakai pesanan', 'Sisa sekarang', 'Batas minimum'], ';');
+            fputcsv($out, ['Stok bahan', 'Satuan', 'Masuk', 'Pemakaian neto', 'Sisa sekarang', 'Batas minimum'], ';');
             foreach ($report['materials'] as $material) {
                 fputcsv($out, [$material->name, $material->unit, (float) $material->stock_in, (float) $material->stock_used, $material->stock, $material->min_stock], ';');
             }
@@ -67,10 +74,10 @@ class ReportController extends Controller
     public function pdf(Request $request)
     {
         $report = $this->report($request);
-        $filename = 'laporan-mrsshoebag-' . $report['from']->format('Ymd') . '-' . $report['to']->format('Ymd') . '.pdf';
+        $filename = 'laporan-mrsshoebag-'.$report['from']->format('Ymd').'-'.$report['to']->format('Ymd').'.pdf';
 
-        if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.reports.pdf', $report)
+        if (class_exists(Pdf::class)) {
+            $pdf = Pdf::loadView('admin.reports.pdf', $report)
                 ->setPaper('a4', 'portrait');
 
             if (getenv('VERCEL') || isset($_ENV['VERCEL'])) {
@@ -91,9 +98,10 @@ class ReportController extends Controller
     private function report(Request $request): array
     {
         $request->validate([
+            'branch' => ['nullable', Rule::in(array_keys(config('laundry.branches')))],
             'dari' => 'nullable|date',
             'sampai' => 'nullable|date|after_or_equal:dari',
-            'status' => 'nullable|in:' . implode(',', array_keys(Order::STATUSES)),
+            'status' => 'nullable|in:'.implode(',', array_keys(Order::STATUSES)),
         ], [
             'sampai.after_or_equal' => 'Tanggal "sampai" tidak boleh sebelum tanggal "dari".',
         ]);
@@ -102,11 +110,15 @@ class ReportController extends Controller
         $from = $request->dari ? Carbon::parse($request->dari)->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->sampai ? Carbon::parse($request->sampai)->endOfDay() : now()->endOfDay();
 
-        $base = Order::whereBetween('created_at', [$from, $to])
+        $query = Order::when($request->branch, fn ($q, $b) => $q->where('branch', $b))
             ->when($request->status, fn ($q, $status) => $q->where('status', $status));
 
+        $base = (clone $query)->whereBetween('created_at', [$from, $to]);
         $active = (clone $base)->where('status', '!=', 'dibatalkan');
-        $paid = (clone $base)->paid();
+        $paid = (clone $query)->paid()->whereBetween('paid_at', [$from, $to]);
+        $refunds = DB::table('refunds')->whereIn('order_id', (clone $query)->select('id'))
+            ->whereBetween('refunds.updated_at', [$from, $to])->selectRaw('status, COUNT(*) as jumlah, SUM(amount) as nominal')
+            ->groupBy('status')->get();
         $revenue = (int) (clone $paid)->sum('total');
         $paidCount = (clone $paid)->count();
 
@@ -121,17 +133,22 @@ class ReportController extends Controller
             ->get();
 
         // Stok bahan: jumlah masuk dan dipakai pesanan pada periode ini (tidak ikut filter status pesanan).
-        $inPeriod = fn ($q, array $types) => $q->whereIn('type', $types)->whereBetween('created_at', [$from, $to]);
+        $inPeriod = fn ($q, array $types) => $q->when($request->branch, fn ($q, $b) => $q->where('branch', $b))->whereIn('type', $types)->whereBetween('created_at', [$from, $to]);
         $materials = Material::orderBy('name')
             ->withSum(['movements as stock_in' => fn ($q) => $inPeriod($q, ['masuk'])], 'amount')
             ->withSum(['movements as stock_used' => fn ($q) => $inPeriod($q, ['pakai', 'batal'])], 'amount')
             ->get()
-            ->each(fn ($m) => $m->stock_used = abs((float) $m->stock_used)); // di riwayat tercatat minus
+            ->each(function ($m) use ($request) {
+                $m->stock_used = -(float) $m->stock_used;
+                $m->stock = $request->branch ? StockService::balance($m, $request->branch)
+                    : $m->stock + DB::table('branch_stocks')->where('material_id', $m->id)->sum('balance');
+            });
 
         return [
             'from' => $from,
             'to' => $to,
-            'filters' => $request->only('dari', 'sampai', 'status'),
+            'filters' => $request->only('dari', 'sampai', 'status', 'branch'),
+            'refunds' => $refunds,
             'summary' => [
                 'orders' => (clone $active)->count(),
                 'paidOrders' => $paidCount,

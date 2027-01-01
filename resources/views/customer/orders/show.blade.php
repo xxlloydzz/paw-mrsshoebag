@@ -15,6 +15,12 @@
 @endsection
 
 @section('content')
+@if($order->visit_at)
+<p class="well mb-4">Kunjungan {{ $order->visit_at->format('d/m/Y H:i') }} WIB · {{ $order->visit_address }}</p>
+@endif
+@foreach(DB::table('refunds')->where('order_id',$order->id)->get() as $refund)
+<p class="well mb-4">Pengembalian dana @rupiah($refund->amount) · {{ $refund->status }}</p>
+@endforeach
 @if (! empty($paymentSuccessBanner) && ! session('success'))
     <p class="flash flash-ok" role="status">Pembayaran berhasil diterima! Status pesanan otomatis diperbarui menjadi Lunas.</p>
 @endif
@@ -49,10 +55,14 @@
                 @if ($order->on_site)<div class="flex justify-between gap-3"><dt class="text-muted">Layanan</dt><dd class="font-bold">Home Service</dd></div>@endif
             </dl>
             <div class="mt-4">
-                @if ($order->canPay())
+                @if ($order->payment_status === 'lunas' && $order->status !== 'dibatalkan')
+                    <a class="btn w-full" href="{{ $order->link('invoice') }}">Unduh invoice PDF</a>
+                @elseif ($order->status === 'menunggu_konfirmasi' && !$order->needs_quote)
+                    <p class="text-sm">Tunggu konfirmasi toko. Tombol bayar akan muncul setelah pesanan dan harga dikonfirmasi.</p>
+                @elseif ($order->canPay())
                     <a class="btn w-full" href="{{ $order->link('pay') }}">Bayar sekarang</a>
                 @elseif ($order->needs_quote && $order->status !== 'dibatalkan')
-                    <p class="text-sm text-muted">Menunggu harga final dari toko. Kamu bisa membayar setelah harganya pasti.</p>
+                    <p class="text-sm text-muted">Menunggu harga final dari toko. Kamu bisa membayar setelah toko mengonfirmasi pesanan dan harga.</p>
                 @elseif ($order->payment_status === 'menunggu_verifikasi')
                     <p class="text-sm text-muted">Pembayaran sedang diperiksa toko.</p>
                 @endif
@@ -87,8 +97,10 @@
 </div>
 @endsection
 
+@if(session('clear_booking'))
 @push('scripts')
 <script>
   try { sessionStorage.removeItem('msb_booking_draft_v1'); } catch {}
 </script>
 @endpush
+@endif

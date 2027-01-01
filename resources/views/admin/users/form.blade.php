@@ -31,6 +31,7 @@
         </div>
         @error('role')<span class="error">{{ $message }}</span>@enderror
     </fieldset>
+    @include('partials.branch-picker',['branch'=>old('branch',$user->branch ?? 'minangkabau'),'caption'=>'Cabang kerja untuk peran staf'])
 
     <div class="grid gap-4 sm:grid-cols-2">
         <div class="field">

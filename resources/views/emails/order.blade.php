@@ -49,6 +49,9 @@
             @endif
 
             <p style="margin:24px 0 0;">
+                @if ($order->payment_status === 'lunas' && $order->status !== 'dibatalkan')
+                    <a href="{{ $order->link('invoice') }}">Unduh invoice PDF</a>
+                @endif
                 @if ($order->canPay())
                     <a href="{{ $order->link('pay') }}" style="display:inline-block;background:#1a1309;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;margin-right:8px;">Bayar Sekarang</a>
                 @endif

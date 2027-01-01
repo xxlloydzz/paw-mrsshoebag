@@ -19,7 +19,7 @@ class StockMovement extends Model
     // Jenis yang boleh dicatat manual. Sisanya otomatis dari status pesanan.
     public const MANUAL_TYPES = ['masuk', 'keluar', 'koreksi'];
 
-    protected $fillable = ['material_id', 'order_id', 'user_id', 'type', 'amount', 'stock_after', 'note'];
+    protected $fillable = ['branch', 'material_id', 'order_id', 'user_id', 'type', 'amount', 'stock_after', 'note'];
 
     protected function casts(): array
     {
@@ -49,6 +49,6 @@ class StockMovement extends Model
     // "+500 ml" atau "-50 ml"
     public function amountLabel(): string
     {
-        return ($this->amount > 0 ? '+' : '') . $this->material->qtyLabel($this->amount);
+        return ($this->amount > 0 ? '+' : '').$this->material->qtyLabel($this->amount);
     }
 }

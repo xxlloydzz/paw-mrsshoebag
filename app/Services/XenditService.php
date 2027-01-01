@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\Order;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 // Integrasi Payment Gateway Xendit (Invoice API v2 + verifikasi webhook).
 class XenditService
@@ -59,7 +61,7 @@ class XenditService
             $response = Http::withBasicAuth(self::secretKey(), '')
                 ->acceptJson()
                 ->timeout(15)
-                ->get(self::baseUrl() . '/v2/invoices/' . rawurlencode($invoiceId));
+                ->get(self::baseUrl().'/v2/invoices/'.rawurlencode($invoiceId));
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -81,6 +83,49 @@ class XenditService
         return null;
     }
 
+    public static function expirePending(Order $order): void
+    {
+        if (! $order->xendit_invoice_id || ! $order->xendit_invoice_url) {
+            return;
+        }
+        $expired = false;
+        if (self::isConfigured()) {
+            try {
+                $response = Http::withBasicAuth(self::secretKey(), '')->timeout(10)
+                    ->post(self::baseUrl().'/invoices/'.rawurlencode($order->xendit_invoice_id).'/expire!');
+                $expired = $response->successful() && $response->json('status') === 'EXPIRED';
+            } catch (ConnectionException) {
+                // Konfirmasi kondisi terakhir sebelum mengizinkan perubahan lokal.
+            }
+            $expired = $expired || (self::getInvoice($order->xendit_invoice_id)['status'] ?? null) === 'EXPIRED';
+        }
+        if (! $expired) {
+            throw ValidationException::withMessages(['status' => 'Tagihan online belum dapat ditutup. Cek pembayaran lalu coba lagi.']);
+        }
+        $order->update(['xendit_invoice_url' => null]);
+    }
+
+    public static function cancelPayment(Order $order): void
+    {
+        if ($order->payment_status !== 'lunas') {
+            self::expirePending($order);
+
+            return;
+        }
+        self::queueRefund($order, $order->payment_method === 'kasir' ? 'kasir-'.$order->id : ($order->xendit_invoice_id ?: $order->code), $order->total, $order->xendit_payment_request_id);
+    }
+
+    public static function queueRefund(Order $order, string $ref, int $amount, ?string $requestId = null): void
+    {
+        if (! DB::table('refunds')->where('reference', $ref)->exists()) {
+            DB::table('refunds')->insert([
+                'order_id' => $order->id, 'reference' => $ref, 'amount' => $amount, 'payment_request_id' => $requestId,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $order->recordEvent('Menunggu refund Rp '.number_format($amount, 0, ',', '.'));
+        }
+    }
+
     // Buat invoice Xendit baru atau pakai ulang invoice PENDING yang nominalnya masih sama.
     public static function createOrReuseInvoice(Order $order): array
     {
@@ -89,8 +134,8 @@ class XenditService
         }
 
         try {
-            return Cache::lock("xendit:create-invoice:{$order->id}", 10)->block(5, function () use ($order) {
-                $order->refresh();
+            return Cache::lock("xendit:create-invoice:{$order->id}", 60)->block(5, fn () => DB::transaction(function () use ($order) {
+                $order = Order::lockForUpdate()->findOrFail($order->id);
 
                 if (! $order->canPay()) {
                     if ($order->payment_status === 'lunas') {
@@ -101,7 +146,7 @@ class XenditService
                 }
 
                 return self::createOrReuseInvoiceLocked($order);
-            });
+            }));
         } catch (LockTimeoutException) {
             return ['ok' => false, 'message' => 'Tagihan Xendit sedang disiapkan. Tunggu beberapa detik lalu coba lagi.'];
         }
@@ -122,6 +167,9 @@ class XenditService
 
             if (in_array($existingStatus, ['PAID', 'SETTLED'], true)) {
                 $sync = self::markPaidFromPayload($order, $existing);
+                if (! in_array($sync['status'], ['paid', 'already_paid'], true)) {
+                    return ['ok' => false, 'message' => 'Nominal atau status pembayaran tidak sesuai. Hubungi toko.'];
+                }
                 if ($sync['status'] === 'paid') {
                     self::notifyPaidSafely($order);
                 }
@@ -145,17 +193,22 @@ class XenditService
                     ];
                 }
             }
+            if ($existingStatus !== 'EXPIRED') {
+                return ['ok' => false, 'message' => 'Tagihan sebelumnya belum dapat diperiksa. Coba lagi nanti.'];
+            }
+        } elseif ($order->xendit_invoice_url) {
+            self::expirePending($order);
         }
 
         $externalId = $order->xendit_external_id
-            ? ($order->code . '-' . now()->timestamp)
+            ? ($order->code.'-'.now()->timestamp)
             : $order->code;
 
         $payload = [
             'external_id' => $externalId,
             'amount' => (int) $order->total,
             'currency' => 'IDR',
-            'description' => 'Pembayaran Booking ' . $order->code . ' - ' . config('laundry.name'),
+            'description' => 'Pembayaran Booking '.$order->code.' - '.config('laundry.name'),
             'invoice_duration' => max(300, (int) config('services.xendit.invoice_duration', 86400)),
             'success_redirect_url' => route('customer.orders.show', [
                 'order' => $order,
@@ -177,7 +230,7 @@ class XenditService
         $customer = array_filter([
             'given_names' => $order->customer_name,
             'email' => $order->email,
-            'mobile_number' => $order->whatsapp ? ('+' . ltrim($order->whatsapp, '+')) : null,
+            'mobile_number' => $order->whatsapp ? ('+'.ltrim($order->whatsapp, '+')) : null,
         ]);
         if ($customer !== []) {
             $payload['customer'] = $customer;
@@ -188,7 +241,7 @@ class XenditService
                 ->acceptJson()
                 ->asJson()
                 ->timeout(15)
-                ->post(self::baseUrl() . '/v2/invoices', $payload);
+                ->post(self::baseUrl().'/v2/invoices', $payload);
 
             if (! $response->successful()) {
                 Log::warning('xendit.create_invoice_failed', [
@@ -293,7 +346,7 @@ class XenditService
                 return true;
             }
         } elseif ($status === 'EXPIRED' && $order->xendit_invoice_url !== null) {
-            $order->update(['xendit_invoice_url' => null]);
+            Order::whereKey($order->id)->where('xendit_invoice_id', $order->xendit_invoice_id)->where('payment_status', 'belum_bayar')->update(['xendit_invoice_url' => null]);
         }
 
         return false;
@@ -314,6 +367,13 @@ class XenditService
         return DB::transaction(function () use ($order, $payload, $reportedAmount, $invoiceId) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
+            $reference = $invoiceId ?: ($locked->xendit_invoice_id ?: $locked->code);
+            if ($reportedAmount > 0 && ($locked->status === 'dibatalkan'
+                || ($locked->payment_status === 'lunas' && ($locked->payment_method === 'kasir' || $reference !== $locked->xendit_invoice_id)))) {
+                self::queueRefund($locked, $reference, $reportedAmount, $payload['payment_request_id'] ?? null);
+
+                return ['status' => 'refund_pending'];
+            }
             if ($locked->payment_status === 'lunas') {
                 return ['status' => 'already_paid'];
             }
@@ -328,7 +388,10 @@ class XenditService
                 return ['status' => 'cancelled'];
             }
 
-            if ($reportedAmount === null || $reportedAmount !== (int) $locked->total) {
+            if ($reportedAmount === null || $reportedAmount <= 0 || $reportedAmount !== (int) $locked->total) {
+                if ($reportedAmount > 0 && $invoiceId && $locked->xendit_invoice_id === $invoiceId) {
+                    self::queueRefund($locked, $reference, $reportedAmount, $payload['payment_request_id'] ?? null);
+                }
                 Log::warning('audit.xendit_amount_mismatch', [
                     'order_id' => $locked->id,
                     'order_code' => $locked->code,
@@ -338,6 +401,18 @@ class XenditService
                 ]);
 
                 return ['status' => 'amount_mismatch'];
+            }
+
+            if ($invoiceId && $locked->xendit_invoice_id && $invoiceId !== $locked->xendit_invoice_id) {
+                self::queueRefund($locked, $reference, $reportedAmount, $payload['payment_request_id'] ?? null);
+
+                return ['status' => 'refund_pending'];
+            }
+            if ($locked->status === 'menunggu_konfirmasi' || $locked->needs_quote) {
+                self::queueRefund($locked, $reference, $reportedAmount, $payload['payment_request_id'] ?? null);
+                $locked->update(['status' => 'dibatalkan', 'xendit_invoice_url' => null]);
+
+                return ['status' => 'refund_pending'];
             }
 
             $channel = trim((string) ($payload['payment_channel'] ?? $payload['payment_method'] ?? 'XENDIT'));
@@ -360,6 +435,7 @@ class XenditService
                 'payment_method' => 'xendit',
                 'xendit_invoice_id' => $invoiceId ?: $locked->xendit_invoice_id,
                 'xendit_payment_channel' => $channel,
+                'xendit_payment_request_id' => $payload['payment_request_id'] ?? null,
                 'paid_at' => $paidAt,
             ]);
 
@@ -399,7 +475,7 @@ class XenditService
                 $sum = -1;
                 break;
             }
-            $name = mb_substr($item->item_name . ' - ' . $item->service_name . ' (' . $item->qtyLabel() . ')', 0, 250);
+            $name = mb_substr($item->item_name.' - '.$item->service_name.' ('.$item->qtyLabel().')', 0, 250);
             $items[] = [
                 'name' => $name,
                 'quantity' => 1,
@@ -426,7 +502,7 @@ class XenditService
 
         if ($sum !== (int) $order->total || $items === []) {
             return [[
-                'name' => 'Treatment ' . $order->code . ' - ' . config('laundry.name'),
+                'name' => 'Treatment '.$order->code.' - '.config('laundry.name'),
                 'quantity' => 1,
                 'price' => (int) $order->total,
             ]];

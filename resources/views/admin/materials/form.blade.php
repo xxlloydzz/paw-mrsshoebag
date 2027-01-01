@@ -9,7 +9,10 @@
 @section('content')
 <form method="POST" action="{{ $material->exists ? route('admin.materials.update', $material) : route('admin.materials.store') }}" class="card grid max-w-2xl gap-4" novalidate>
     @csrf
-    @if ($material->exists) @method('PUT') @endif
+    @if ($material->exists) @method('PUT')
+    @else
+        @include('partials.branch-picker',['branch'=>old('branch',request('branch','minangkabau')),'caption'=>'Cabang penerima stok awal'])
+    @endif
 
     <div class="field">
         <label class="label" for="name">Nama bahan</label>

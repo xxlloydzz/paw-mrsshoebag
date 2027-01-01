@@ -14,25 +14,54 @@ class StockService
 {
     // Status sebelum barang dikerjakan (bahan belum dipakai) dan sesudahnya.
     private const WAITING = ['menunggu_konfirmasi', 'dikonfirmasi'];
+
     private const WORKING = ['diproses', 'siap_diambil', 'selesai'];
 
-    // Tambah (+) atau kurangi (-) stok satu bahan dan catat riwayatnya. Stok tidak boleh minus.
-    public static function move(Material $material, string $type, float $amount, ?string $note = null, ?Order $order = null): StockMovement
+    public static function branch(): string
     {
-        return DB::transaction(function () use ($material, $type, $amount, $note, $order) {
+        if (auth()->user()?->isStaff()) {
+            return auth()->user()->branch;
+        }
+        $branch = request('branch') ?: 'minangkabau';
+        abort_unless(is_string($branch) && isset(config('laundry.branches')[$branch]), 422);
+
+        return $branch;
+    }
+
+    public static function balance(Material $material, string $branch): float
+    {
+        if ($branch === 'minangkabau') {
+            return (float) $material->stock;
+        }
+
+        return (float) DB::table('branch_stocks')->where('material_id', $material->id)
+            ->where('branch', $branch)->when(DB::transactionLevel() > 0, fn ($q) => $q->lockForUpdate())->value('balance');
+    }
+
+    // Tambah (+) atau kurangi (-) stok satu bahan dan catat riwayatnya. Stok tidak boleh minus.
+    public static function move(Material $material, string $type, float $amount, ?string $note = null, ?Order $order = null, ?string $branch = null): StockMovement
+    {
+        return DB::transaction(function () use ($material, $type, $amount, $note, $order, $branch) {
+            $branch = $order?->branch ?? $branch ?? 'minangkabau';
             // Dikunci sebentar, supaya dua orang yang menyimpan bersamaan tidak saling menimpa.
             $locked = Material::lockForUpdate()->findOrFail($material->id);
-            $after = round($locked->stock + $amount, 2);
+            $before = self::balance($locked, $branch);
+            $after = round($before + $amount, 2);
 
             if ($after < 0) {
                 throw ValidationException::withMessages([
-                    'qty' => 'Stok ' . $locked->name . ' tidak cukup, sisa ' . $locked->qtyLabel($locked->stock) . '.',
+                    'qty' => 'Stok '.$locked->name.' tidak cukup, sisa '.$locked->qtyLabel($before).'.',
                 ]);
             }
 
-            $locked->update(['stock' => $after]);
+            if ($branch === 'minangkabau') {
+                $locked->update(['stock' => $after]);
+            } else {
+                DB::table('branch_stocks')->upsert([['material_id' => $locked->id, 'branch' => $branch, 'balance' => $after]], ['material_id', 'branch'], ['balance']);
+            }
 
             return $locked->movements()->create([
+                'branch' => $branch,
                 'order_id' => $order?->id,
                 'user_id' => auth()->id(),
                 'type' => $type,
@@ -44,12 +73,12 @@ class StockService
     }
 
     // Hitung ulang: samakan stok di aplikasi dengan jumlah nyata di rak.
-    public static function setTo(Material $material, float $actual, ?string $note = null): StockMovement
+    public static function setTo(Material $material, float $actual, ?string $note = null, string $branch = 'minangkabau'): StockMovement
     {
-        return DB::transaction(function () use ($material, $actual, $note) {
+        return DB::transaction(function () use ($material, $actual, $note, $branch) {
             $locked = Material::lockForUpdate()->findOrFail($material->id);
 
-            return self::move($locked, 'koreksi', round($actual - $locked->stock, 2), $note);
+            return self::move($locked, 'koreksi', round($actual - self::balance($locked, $branch), 2), $note, null, $branch);
         });
     }
 
@@ -96,16 +125,19 @@ class StockService
             $usage = self::usage($order);
             $materials = Material::whereIn('id', array_keys($usage))->orderBy('id')->lockForUpdate()->get();
 
+            foreach ($materials as $material) {
+                $material->stock = self::balance($material, $order->branch);
+            }
             // Cek semua bahan dulu, supaya pesan errornya menyebut semua yang kurang.
             $short = $materials->filter(fn (Material $m) => $m->stock < $usage[$m->id]);
             if ($short->isNotEmpty()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Stok bahan tidak cukup: ' . $short->map(fn (Material $m) => $m->name . ' (butuh ' . $m->qtyLabel($usage[$m->id]) . ', sisa ' . $m->qtyLabel($m->stock) . ')')->join(', ') . '. Tambah stok dulu di menu Stok bahan.',
+                    'status' => 'Stok bahan tidak cukup: '.$short->map(fn (Material $m) => $m->name.' (butuh '.$m->qtyLabel($usage[$m->id]).', sisa '.$m->qtyLabel($m->stock).')')->join(', ').'. Tambah stok dulu di menu Stok bahan.',
                 ]);
             }
 
             foreach ($materials as $material) {
-                self::move($material, 'pakai', -$usage[$material->id], 'Pesanan ' . $order->code, $order);
+                self::move($material, 'pakai', -$usage[$material->id], 'Pesanan '.$order->code, $order);
             }
             $order->update(['stock_used_at' => now()]);
         });
@@ -119,7 +151,7 @@ class StockService
             foreach ($used as $movements) {
                 $total = round($movements->sum('amount'), 2);
                 if ($total < 0) {
-                    self::move($movements->first()->material, 'batal', -$total, 'Pesanan ' . $order->code . ' belum jadi dikerjakan', $order);
+                    self::move($movements->first()->material, 'batal', -$total, 'Pesanan '.$order->code.' belum jadi dikerjakan', $order);
                 }
             }
             $order->update(['stock_used_at' => null]);

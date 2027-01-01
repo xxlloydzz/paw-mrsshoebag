@@ -7,57 +7,76 @@ use App\Models\Material;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 // Dashboard panel toko. Staf melihat pekerjaan hari ini; pemilik juga melihat pendapatan.
 class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $countByStatus = Order::selectRaw('status, COUNT(*) as jumlah')
-            ->groupBy('status')
-            ->pluck('jumlah', 'status');
+        $request->validate([
+            'dari' => 'nullable|date_format:Y-m-d', 'sampai' => 'nullable|date_format:Y-m-d',
+            'branch' => ['nullable', Rule::in(array_keys(config('laundry.branches')))],
+        ]);
+        $owner = $request->user()->isOwner();
+        $branch = $owner ? $request->branch : $request->user()->branch;
+        $to = $request->date('sampai') ?? $request->date('dari') ?? today();
+        $from = $request->date('dari') ?? $to->copy()->subDays($owner ? 6 : 0);
+        if ($from > $to || $from->diffInDays($to) > 365) {
+            return redirect()->route('admin.dashboard')->with('error', 'Pilih rentang tanggal yang berurutan, maksimal 366 hari.');
+        }
+        $filters = ['dari' => $from->toDateString(), 'sampai' => $to->toDateString(), 'branch' => $branch];
+        $period = [$from, $to->copy()->endOfDay()];
+        $query = Order::when($branch, fn ($q) => $q->where('branch', $branch));
+        $orders = (clone $query)->whereBetween('created_at', $period);
+        $counts = (clone $orders)->selectRaw('status, COUNT(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
+        $payments = (clone $orders)->where('status', '!=', 'dibatalkan')->selectRaw('payment_status, COUNT(*) as n, SUM(total) as amount')
+            ->groupBy('payment_status')->get()->keyBy('payment_status');
+        $stockBranch = $branch ?: 'semua cabang';
+        $balances = DB::table('branch_stocks')->get()->groupBy('branch')->map(fn ($rows) => $rows->pluck('balance', 'material_id'));
+        $materials = Material::orderBy('name')->get();
+        $lowMaterials = collect();
+        $lowCounts = [];
+        foreach ($branch ? [$branch] : array_keys(config('laundry.branches')) as $key) {
+            foreach ($materials as $material) {
+                $m = clone $material;
+                $m->stock = $key === 'minangkabau' ? $material->stock : ($balances[$key][$material->id] ?? 0);
+                if ($m->isLow()) {
+                    $lowCounts[$key] = ($lowCounts[$key] ?? 0) + 1;
+                    if ($branch) {
+                        $lowMaterials->push($m);
+                    }
+                }
+            }
+        }
 
-        $data = [
-            'waitingOrders' => $countByStatus['menunggu_konfirmasi'] ?? 0,
-            'unpaidOrders' => Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->count(),
-            'inProgress' => $countByStatus['diproses'] ?? 0,
-            'readyOrders' => $countByStatus['siap_diambil'] ?? 0,
-            'countByStatus' => $countByStatus,
-            'statuses' => Order::STATUSES,
-            'lowMaterials' => Material::low()->orderBy('name')->get(),
-            'latestOrders' => Order::with('items')->latest()->take(6)->get(),
+        $data = compact('lowCounts', 'from', 'to', 'filters', 'branch', 'stockBranch', 'lowMaterials', 'payments') + [
+            'waitingOrders' => $counts['menunggu_konfirmasi'] ?? 0,
+            'completed' => $counts['selesai'] ?? 0,
+            'inProgress' => $counts['diproses'] ?? 0,
+            'readyOrders' => $counts['siap_diambil'] ?? 0,
+            'cancelled' => $counts['dibatalkan'] ?? 0,
+            'latestOrders' => (clone $orders)->with('items')->latest()->take(6)->get(),
         ];
-
-        // Angka uang hanya untuk pemilik.
-        if ($request->user()->isOwner()) {
-            $since = now()->subDays(29)->startOfDay(); // 30 hari terakhir, termasuk hari ini
-
+        if ($owner) {
+            $paid = (clone $query)->paid()->whereBetween('paid_at', $period)->get(['paid_at', 'total']);
+            $hourly = $from->isSameDay($to);
+            $format = $hourly ? 'H' : 'Y-m-d';
+            $sums = $paid->groupBy(fn ($o) => $o->paid_at->format($format))->map->sum('total');
+            $days = [];
+            for ($t = $from->copy(); $t <= $period[1]; $hourly ? $t->addHour() : $t->addDay()) {
+                $days[] = ['label' => $t->format($hourly ? 'H:i' : 'd/m'), 'total' => $sums[$t->format($format)] ?? 0];
+            }
             $data += [
-                'revenue30' => Order::paid()->where('created_at', '>=', $since)->sum('total'),
-                'orders30' => Order::where('created_at', '>=', $since)->where('status', '!=', 'dibatalkan')->count(),
-                'customers' => User::where('role', 'customer')->count(),
-                'lastDays' => $this->lastDays(7),
+                'revenue' => $paid->sum('total'), 'ordersCount' => $counts->sum(), 'customers' => User::where('role', 'customer')->count(),
+                'lastDays' => $days,
+                'refunds' => DB::table('refunds')->join('orders', 'orders.id', '=', 'refunds.order_id')
+                    ->when($branch, fn ($q) => $q->where('orders.branch', $branch))
+                    ->where('refunds.status', '!=', 'berhasil')->select('refunds.*', 'orders.code')->get(),
             ];
         }
 
         return view('admin.dashboard', $data);
-    }
-
-    // Pendapatan lunas per hari, 7 hari terakhir (untuk grafik batang).
-    private function lastDays(int $days): array
-    {
-        $from = now()->subDays($days - 1)->startOfDay();
-
-        $totals = Order::paid()
-            ->where('created_at', '>=', $from)
-            ->get(['created_at', 'total'])
-            ->groupBy(fn ($o) => $o->created_at->format('Y-m-d'))
-            ->map->sum('total');
-
-        return collect(range(0, $days - 1))->map(function ($i) use ($from, $totals) {
-            $day = $from->copy()->addDays($i);
-
-            return ['label' => $day->translatedFormat('D, j/n'), 'total' => (int) ($totals[$day->format('Y-m-d')] ?? 0)];
-        })->all();
     }
 }

@@ -44,7 +44,7 @@ class InputPesananStafTest extends TestCase
 
     public function test_customer_dan_tamu_tidak_bisa_memakai_form_staf(): void
     {
-        $jumlahAwal = Order::count();
+        $jumlahAwal = Order::withoutGlobalScope('cabang')->count();
 
         $this->actingAs(User::where('role', 'customer')->first());
         $this->get(route('admin.orders.create'))->assertForbidden();
@@ -52,7 +52,7 @@ class InputPesananStafTest extends TestCase
 
         auth()->logout();
         $this->post(route('admin.orders.store'), $this->data('Suede'))->assertRedirect(route('login'));
-        $this->assertSame($jumlahAwal, Order::count());
+        $this->assertSame($jumlahAwal, Order::withoutGlobalScope('cabang')->count());
     }
 
     public function test_staf_menginput_pesanan_tanpa_email_dan_total_dihitung_otomatis(): void
@@ -76,7 +76,7 @@ class InputPesananStafTest extends TestCase
 
         // Barang sudah di toko, jadi customer tidak diminta mengantar lagi
         $this->assertStringNotContainsString('Silakan antar barang', WhatsAppService::messageForCustomer($order));
-        $this->get(route('admin.orders.show', $order))->assertOk()->assertSee('diinput ' . $this->staf->name);
+        $this->get(route('admin.orders.show', $order))->assertOk()->assertSee('diinput '.$this->staf->name);
     }
 
     public function test_konfirmasi_email_terkirim_kalau_email_diisi(): void
@@ -88,11 +88,11 @@ class InputPesananStafTest extends TestCase
 
     public function test_harga_final_untuk_layanan_rentang(): void
     {
-        $jumlahAwal = Order::count();
+        $jumlahAwal = Order::withoutGlobalScope('cabang')->count();
 
         // Lunas tanpa harga final ditolak, dan pesanannya tidak tersimpan setengah jalan
         $this->post(route('admin.orders.store'), $this->data('Stroller Premium', ['payment_status' => 'lunas']))->assertSessionHasErrors('total_final');
-        $this->assertSame($jumlahAwal, Order::count());
+        $this->assertSame($jumlahAwal, Order::withoutGlobalScope('cabang')->count());
 
         $this->post(route('admin.orders.store'), $this->data('Stroller Premium', ['payment_status' => 'lunas', 'total_final' => 420000]))->assertSessionHasNoErrors();
         $order = Order::latest('id')->first();

@@ -5,11 +5,23 @@
 @section('subheading', 'Stok berkurang otomatis saat pesanan mulai dikerjakan.')
 @if (auth()->user()->isOwner())
     @section('actions')
-        <a class="btn" href="{{ route('admin.materials.create') }}">Tambah bahan</a>
+        <a class="btn" href="{{ route('admin.materials.create',['branch'=>$branch]) }}">Tambah bahan</a>
     @endsection
 @endif
 
 @section('content')
+@if($pending->isNotEmpty())
+<section class="well mb-6"><h2 class="card-title">Menunggu persetujuan admin</h2>
+@foreach($pending as $p)
+<div class="mt-4"><strong>{{ $p->staff }} · {{ $p->branch }} · {{ $p->name }}</strong>
+<p>{{ $p->type }} {{ $p->qty }} {{ $p->unit }} (saldo saat diajukan {{ $p->before }}) — {{ $p->note }}</p>
+@if(auth()->user()->isOwner())
+<form class="mt-2 flex gap-2" method="POST" action="{{ route('admin.stock.review',$p->id) }}">@csrf
+<button class="btn" name="decision" value="disetujui">Setujui</button>
+<button class="btn-quiet" name="decision" value="ditolak">Tolak</button></form>
+@endif</div>
+@endforeach</section>
+@endif
 <form method="GET" class="card mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] lg:items-end">
     <div class="field">
         <label class="label" for="q">Cari bahan</label>
@@ -30,6 +42,7 @@
             @endforeach
         </select>
     </div>
+    @if(auth()->user()->isOwner()) @include('partials.branch-picker') @endif
     <button class="btn" type="submit">Terapkan</button>
 </form>
 
@@ -51,7 +64,7 @@
                         <td data-l="Kondisi"><span class="badge {{ $material->isLow() ? 'badge-stop' : 'badge-ok' }}">{{ $material->isLow() ? 'Menipis' : 'Aman' }}</span></td>
                         <td class="wide">
                             <div class="flex items-center gap-4">
-                                <a class="btn-text text-sm whitespace-nowrap" href="{{ route('admin.materials.show', $material) }}">Catat stok</a>
+                                <a class="btn-text text-sm whitespace-nowrap" href="{{ route('admin.materials.show', [$material,'branch'=>$branch]) }}">Catat stok</a>
                                 @if (auth()->user()->isOwner())
                                     <a class="btn-text text-sm" href="{{ route('admin.materials.edit', $material) }}">Ubah</a>
                                     @include('partials.delete-button', ['action' => route('admin.materials.destroy', $material), 'name' => $material->name])

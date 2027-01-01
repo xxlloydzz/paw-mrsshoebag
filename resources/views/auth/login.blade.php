@@ -19,6 +19,7 @@
     </div>
     <label class="check"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
     <button class="btn w-full" type="submit">Masuk</button>
+    <a class="btn-text" href="{{ route('password.request') }}">Lupa password?</a>
 </form>
 @endsection
 

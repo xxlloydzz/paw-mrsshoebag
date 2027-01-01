@@ -61,10 +61,3 @@
     </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-  // Booking sudah berhasil tersimpan di server, bersihkan draf sementara di browser.
-  try { sessionStorage.removeItem('msb_booking_draft_v1'); } catch {}
-</script>
-@endpush

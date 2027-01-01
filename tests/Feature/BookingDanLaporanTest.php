@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Service;
 use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -32,11 +34,12 @@ class BookingDanLaporanTest extends TestCase
         ]);
 
         $order = Order::latest('id')->first();
-        $response->assertRedirect($order->link('pay'));
+        $response->assertRedirect($order->link('show'));
+        $this->assertFalse($order->canPay());
         // (75.000 + 65.000) x 2 pasang = 280.000, express 2x = 560.000
         $this->assertSame(560000, $order->total);
         $this->assertNull($order->user_id);
-        $this->assertSame('628123456789' . '0', $order->whatsapp);
+        $this->assertSame('628123456789'.'0', $order->whatsapp);
     }
 
     public function test_booking_tanpa_whatsapp_ditolak(): void
@@ -119,16 +122,17 @@ class BookingDanLaporanTest extends TestCase
         ]);
 
         Http::fake([
+            'https://api.xendit.co/invoices/inv_old_amount/expire!' => Http::response(['status' => 'EXPIRED']),
             'https://api.xendit.co/v2/invoices' => Http::response([
                 'id' => 'inv_new_amount',
-                'external_id' => $order->code . '-new',
+                'external_id' => $order->code.'-new',
                 'status' => 'PENDING',
                 'amount' => $order->total,
                 'invoice_url' => 'https://checkout-staging.xendit.co/web/inv_new_amount',
             ], 200),
             'https://api.xendit.co/v2/invoices/inv_new_amount' => Http::response([
                 'id' => 'inv_new_amount',
-                'external_id' => $order->code . '-new',
+                'external_id' => $order->code.'-new',
                 'status' => 'PAID',
                 'amount' => $order->total,
                 'paid_amount' => $order->total,
@@ -143,7 +147,7 @@ class BookingDanLaporanTest extends TestCase
         $this->assertSame('inv_new_amount', $order->fresh()->xendit_invoice_id);
 
         // Redirect balik dari Xendit langsung sinkronisasi server-to-server -> Lunas
-        $this->get($order->link('show') . '&payment=success')
+        $this->get($order->link('show').'&payment=success')
             ->assertOk()
             ->assertSee('Pembayaran berhasil diterima!')
             ->assertSee('Xendit (QRIS)');
@@ -168,8 +172,10 @@ class BookingDanLaporanTest extends TestCase
     public function test_staf_mengonfirmasi_dan_menandai_lunas_pembayaran(): void
     {
         Mail::fake();
-        $this->actingAs(User::where('role', 'staf')->first());
         $order = Order::where('status', 'menunggu_konfirmasi')->firstOrFail();
+        $staff = User::where('role', 'staf')->first();
+        $staff->update(['branch' => $order->branch]);
+        $this->actingAs($staff);
         $order->update(['payment_status' => 'belum_bayar']);
 
         $this->post(route('admin.orders.confirm', $order))->assertRedirect();
@@ -213,11 +219,11 @@ class BookingDanLaporanTest extends TestCase
 
     public function test_data_contoh_seeder_cocok_antara_barang_dan_treatment_serta_tolak_addon_springbed_pada_gordyn(): void
     {
-        $items = \App\Models\OrderItem::all();
+        $items = OrderItem::all();
         $this->assertNotEmpty($items);
 
         foreach ($items as $item) {
-            $validNames = \Database\Seeders\DatabaseSeeder::sampleItemsForService($item->service_name);
+            $validNames = DatabaseSeeder::sampleItemsForService($item->service_name);
             $this->assertContains($item->item_name, $validNames, "Barang '{$item->item_name}' tidak cocok dengan treatment '{$item->service_name}'.");
 
             foreach (($item->addons ?? []) as $addon) {

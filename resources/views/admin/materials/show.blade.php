@@ -2,10 +2,10 @@
 
 @section('title', $material->name)
 @section('back')
-    <a class="btn-text" href="{{ route('admin.materials.index') }}">Semua bahan</a>
+    <a class="btn-text" href="{{ route('admin.materials.index',['branch'=>$branch]) }}">Semua bahan</a>
 @endsection
 @section('heading', $material->name)
-@section('subheading', 'Batas minimum ' . $material->qtyLabel($material->min_stock))
+@section('subheading', config('laundry.branches.'.$branch.'.name').' · Batas minimum ' . $material->qtyLabel($material->min_stock))
 @section('actions')
     <span class="badge {{ $material->isLow() ? 'badge-stop' : 'badge-ok' }}">{{ $material->isLow() ? 'Menipis' : 'Aman' }}</span>
 @endsection
@@ -48,7 +48,7 @@
             <p class="text-sm text-muted">Sisa stok</p>
             <p class="num metric-val">{{ $material->qtyLabel($material->stock) }}</p>
             <h2 id="adj" class="card-title mt-6">Catat stok</h2>
-            <form method="POST" action="{{ route('admin.materials.adjust', $material) }}" class="grid gap-4" novalidate>
+            <form method="POST" action="{{ route('admin.materials.adjust', [$material,'branch'=>$branch]) }}" class="grid gap-4" novalidate>
                 @csrf
                 <div class="field">
                     <label class="label" for="type">Jenis</label>
@@ -69,7 +69,7 @@
                     <input class="input" id="note" name="note" maxlength="200" value="{{ old('note') }}" placeholder="Contoh: belanja di toko kimia" @error('note') aria-invalid="true" @enderror>
                     @error('note')<span class="error">{{ $message }}</span>@enderror
                 </div>
-                <p><button class="btn" type="submit">Simpan</button></p>
+                <p><button class="btn" type="submit">{{ auth()->user()->isOwner() ? 'Simpan' : 'Ajukan ke admin' }}</button></p>
             </form>
         </section>
 

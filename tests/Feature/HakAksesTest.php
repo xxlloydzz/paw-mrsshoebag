@@ -55,14 +55,14 @@ class HakAksesTest extends TestCase
         foreach (['admin.dashboard', 'admin.orders.index', 'admin.reports.index', 'admin.services.index', 'admin.categories.index', 'admin.customers.index', 'admin.users.index'] as $route) {
             $this->get(route($route))->assertOk();
         }
-        $this->get(route('admin.dashboard'))->assertSee('Pendapatan lunas, 30 hari');
+        $this->get(route('admin.dashboard'))->assertSee('Pendapatan lunas per');
     }
 
     public function test_staf_hanya_bisa_membuka_dashboard_dan_pesanan(): void
     {
         $this->actingAs($this->user('staf@mrsshoebag.com'));
 
-        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('Pendapatan lunas, 30 hari');
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('Pendapatan lunas per');
         $this->get(route('admin.orders.index'))->assertOk();
 
         foreach (['admin.reports.index', 'admin.reports.csv', 'admin.services.index', 'admin.categories.index', 'admin.customers.index', 'admin.users.index'] as $route) {

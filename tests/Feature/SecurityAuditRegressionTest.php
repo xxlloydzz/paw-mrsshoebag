@@ -7,6 +7,9 @@ use App\Models\Order;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\WhatsAppService;
+use App\Services\XenditService;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -52,7 +55,7 @@ class SecurityAuditRegressionTest extends TestCase
 
             $this->post(route('register'), [
                 'name' => 'User Uji',
-                'email' => 'u-' . md5($invalid) . '@example.com',
+                'email' => 'u-'.md5($invalid).'@example.com',
                 'phone' => $invalid,
                 'password' => 'rahasia123',
                 'password_confirmation' => 'rahasia123',
@@ -103,7 +106,7 @@ class SecurityAuditRegressionTest extends TestCase
         ])->assertSessionHasErrors('password');
 
         // Passphrase 64 karakter diterima & tersimpan sebagai hash (bukan plaintext)
-        $passphrase = str_repeat('kuda-laut-', 6) . '2026';
+        $passphrase = str_repeat('kuda-laut-', 6).'2026';
         $this->post(route('register'), [
             'name' => 'Passphrase User',
             'email' => 'passphrase@example.com',
@@ -215,14 +218,14 @@ class SecurityAuditRegressionTest extends TestCase
 
         // Home Service (on_site=1) ditolak untuk barang kecil (non-rumah)
         $this->post(route('customer.orders.store'), $this->validBookingPayload([
-            'on_site' => 1,
+            'on_site' => 1, 'visit_address' => 'Jalan Melati 11', 'visit_at' => today()->addDay()->format('Y-m-d H:i'),
         ]))->assertSessionHasErrors('on_site');
 
         // Home Service (on_site=1) diizinkan untuk kategori furnitur & rumah (Springbed 200k + 100k = 300k)
         $springbed = Service::where('name', 'Springbed Single (One Side)')->firstOrFail();
         $this->post(route('customer.orders.store'), $this->validBookingPayload([
             'is_express' => 0,
-            'on_site' => 1,
+            'on_site' => 1, 'visit_address' => 'Jalan Melati 11', 'visit_at' => today()->addDay()->format('Y-m-d H:i'),
             'branch' => 'ragunan',
             'items' => [['service_id' => $springbed->id, 'item_name' => 'Springbed Utama', 'qty' => 1]],
         ]))->assertRedirect();
@@ -331,7 +334,7 @@ class SecurityAuditRegressionTest extends TestCase
                 'amount' => $order->total,
             ], 200),
         ]);
-        $this->get($order->link('show') . '&payment=success')->assertOk();
+        $this->get($order->link('show').'&payment=success')->assertOk();
         $this->assertSame('belum_bayar', $order->fresh()->payment_status);
 
         // Webhook valid dengan nominal cocok mengubah status ke lunas secara atomik & idempotent
@@ -490,6 +493,7 @@ class SecurityAuditRegressionTest extends TestCase
     {
         // 1. Form staf basi (expected_payment_status=belum_bayar) tidak boleh menimpa status Lunas yang baru masuk
         $order = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+        $order->update(['branch' => User::where('role', 'staf')->first()->branch]);
         $paidAt = now()->subMinute();
         $order->update([
             'payment_status' => 'lunas',
@@ -512,11 +516,11 @@ class SecurityAuditRegressionTest extends TestCase
         $this->assertNotNull($order->paid_at);
 
         // 2. Validasi domain redirect resmi Xendit (cegah open redirect ke domain asing)
-        $this->assertTrue(\App\Services\XenditService::isAllowedRedirectUrl('https://checkout-staging.xendit.co/web/abc'));
-        $this->assertTrue(\App\Services\XenditService::isAllowedRedirectUrl('https://checkout.xendit.co/web/abc'));
-        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('http://checkout.xendit.co/web/abc'));
-        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('https://xendit.co.evil.com/web/abc'));
-        $this->assertFalse(\App\Services\XenditService::isAllowedRedirectUrl('https://evil.com/phish'));
+        $this->assertTrue(XenditService::isAllowedRedirectUrl('https://checkout-staging.xendit.co/web/abc'));
+        $this->assertTrue(XenditService::isAllowedRedirectUrl('https://checkout.xendit.co/web/abc'));
+        $this->assertFalse(XenditService::isAllowedRedirectUrl('http://checkout.xendit.co/web/abc'));
+        $this->assertFalse(XenditService::isAllowedRedirectUrl('https://xendit.co.evil.com/web/abc'));
+        $this->assertFalse(XenditService::isAllowedRedirectUrl('https://evil.com/phish'));
 
         auth()->logout();
         config([
@@ -524,7 +528,8 @@ class SecurityAuditRegressionTest extends TestCase
             'services.xendit.base_url' => 'https://api.xendit.co',
         ]);
 
-        $unpaid = Order::where('payment_status', 'belum_bayar')->where('status', '!=', 'dibatalkan')->firstOrFail();
+        $unpaid = Order::where('payment_status', 'belum_bayar')->where('status', 'menunggu_konfirmasi')->firstOrFail();
+        $unpaid->update(['status' => 'dikonfirmasi']);
         Http::fake([
             'https://api.xendit.co/v2/invoices' => Http::response([
                 'id' => 'inv_evil_url',
@@ -553,8 +558,8 @@ class SecurityAuditRegressionTest extends TestCase
     // RISK-14: verifikasi middleware CSRF aktif pada seluruh route mutasi dan tidak ada GET yang mengubah state
     public function test_risk14_csrf_aktif_pada_semua_route_mutasi_dan_tanpa_get_mutasi(): void
     {
-        $webGroup = app(\Illuminate\Contracts\Http\Kernel::class)->getMiddlewareGroups()['web'] ?? [];
-        $this->assertContains(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class, $webGroup);
+        $webGroup = app(Kernel::class)->getMiddlewareGroups()['web'] ?? [];
+        $this->assertContains(PreventRequestForgery::class, $webGroup);
 
         $mutatingActions = ['store', 'update', 'destroy', 'confirm', 'verifyPayment', 'cancel', 'adjust', 'payWithXendit', 'logout'];
 
@@ -566,11 +571,11 @@ class SecurityAuditRegressionTest extends TestCase
                 if ($route->getName() === 'storage.local.upload') {
                     continue; // route internal Laravel yang diproteksi signed URL
                 }
-                $this->assertContains('web', $route->gatherMiddleware(), 'Route mutasi tanpa middleware web/CSRF: ' . $route->uri());
+                $this->assertContains('web', $route->gatherMiddleware(), 'Route mutasi tanpa middleware web/CSRF: '.$route->uri());
             }
 
             if (in_array('GET', $methods, true)) {
-                $this->assertNotContains($action, $mutatingActions, 'Route GET tidak boleh memanggil aksi mutasi: ' . $route->uri());
+                $this->assertNotContains($action, $mutatingActions, 'Route GET tidak boleh memanggil aksi mutasi: '.$route->uri());
             }
         }
     }

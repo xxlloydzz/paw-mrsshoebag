@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Material;
+use App\Models\OrderItem;
 use App\Models\Service;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -76,14 +77,18 @@ class ServiceController extends Controller
         $service->update($this->validated($request));
         $this->syncMaterials($service, $request);
 
-        return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' berhasil diperbarui.');
+        return redirect()->route('admin.services.index')->with('success', 'Layanan '.$service->name.' berhasil diperbarui.');
     }
 
     public function destroy(Service $service)
     {
-        $service->delete(); // riwayat pesanan tetap aman: nama & harga sudah disalin ke order_items
+        if (OrderItem::where('service_id', $service->id)->exists()
+            || OrderItem::whereNotNull('addons')->lazyById()->contains(fn ($item) => collect($item->addons)->contains('id', $service->id))) {
+            return back()->with('error', 'Layanan pernah digunakan. Nonaktifkan agar riwayat tetap tersimpan.');
+        }
+        $service->delete();
 
-        return redirect()->route('admin.services.index')->with('success', 'Layanan ' . $service->name . ' dihapus.');
+        return redirect()->route('admin.services.index')->with('success', 'Layanan '.$service->name.' dihapus.');
     }
 
     // Simpan takaran bahan: materials[id bahan] = jumlah per 1 satuan layanan. Kosong / 0 = tidak dipakai.

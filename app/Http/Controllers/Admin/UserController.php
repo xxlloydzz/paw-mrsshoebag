@@ -53,7 +53,7 @@ class UserController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' (' . $user->roleLabel() . ') dibuat.');
+        return redirect()->route('admin.users.index')->with('success', 'Akun '.$user->name.' ('.$user->roleLabel().') dibuat.');
     }
 
     public function edit(User $user)
@@ -99,7 +99,7 @@ class UserController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' diperbarui.');
+        return redirect()->route('admin.users.index')->with('success', 'Akun '.$user->name.' diperbarui.');
     }
 
     public function destroy(Request $request, User $user)
@@ -113,6 +113,14 @@ class UserController extends Controller
             return back()->with('error', 'Harus ada minimal satu akun admin.');
         }
 
+        foreach (['order_events' => 'user_id', 'stock_movements' => 'user_id', 'orders' => 'created_by', 'stock_requests' => 'user_id', 'refunds' => 'reviewer'] as $table => $column) {
+            if (DB::table($table)->where($column, $user->id)->exists()) {
+                return back()->with('error', 'Akun memiliki riwayat transaksi.');
+            }
+        }
+        if (DB::table('stock_requests')->where('reviewer', $user->id)->exists()) {
+            return back()->with('error', 'Akun memiliki riwayat verifikasi.');
+        }
         $targetId = $user->id;
         $targetRole = $user->role;
 
@@ -129,7 +137,7 @@ class UserController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        return redirect()->route('admin.users.index')->with('success', 'Akun ' . $user->name . ' dihapus.');
+        return redirect()->route('admin.users.index')->with('success', 'Akun '.$user->name.' dihapus.');
     }
 
     private function ownerCount(): int
@@ -143,6 +151,7 @@ class UserController extends Controller
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($user?->id)],
             'phone' => ['nullable', 'string', 'max:20', WhatsAppService::validationRule()],
+            'branch' => ['sometimes', Rule::in(array_keys(config('laundry.branches')))],
             'role' => ['required', Rule::in(User::INTERNAL_ROLES)],
             // Password wajib saat membuat akun; saat edit boleh dikosongkan (tidak diganti).
             'password' => [$user ? 'nullable' : 'required', 'string', 'min:8', 'max:72', 'confirmed'],

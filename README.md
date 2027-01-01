@@ -14,6 +14,15 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | 4 | Rahmadiyati Sholihah | 102042500194 |
 | 5 | Syauqi Fathurrahman | 102042500012 |
 
+## Aturan transaksi dan operasional
+
+- Booking pelanggan harus dikonfirmasi toko dan memiliki harga final sebelum pembayaran. Pelanggan dapat membatalkan sampai barang diterima atau pengerjaan dimulai selama belum membayar. Staf dapat menolak booking yang masih menunggu konfirmasi. Pembatalan setelah konfirmasi hanya dapat dilakukan oleh pelanggan yang memenuhi syarat atau admin sebelum pengerjaan.
+- Pembayaran kasir memakai tombol khusus. Invoice online aktif harus berhasil ditutup sebelum pembatalan atau pembayaran kasir. Pesanan hanya dapat diselesaikan setelah lunas. Status selesai dan dibatalkan bersifat final.
+- Invoice PDF tersedia di detail pesanan lunas. Akses tamu menggunakan tautan pesanan pribadi. Untuk mengirim tautan reset password dan notifikasi ke alamat asli, gunakan konfigurasi mailer yang dapat mengirim email. Mailer log hanya menyimpan pesan secara lokal.
+- Pembayaran terlambat pada pesanan batal dan pembayaran sebelum konfirmasi masuk antrean refund di dashboard admin. Buka detail pesanan untuk memprosesnya. Bila tersedia ID permintaan pembayaran Xendit, admin dapat mengajukan refund dan memeriksa statusnya. Arahkan webhook refund ke endpoint Xendit yang sama. Jika respons tidak pasti, periksa dashboard Xendit sebelum melakukan tindakan lanjutan. Untuk transaksi manual, kembalikan dana terlebih dahulu lalu catat nomor bukti.
+- Migrasi mempertahankan saldo lama di Minangkabau. Cabang lain mulai dari nol. Admin menugaskan staf melalui menu Akun dan menetapkan saldo awal sesuai stok fisik. Setiap pengajuan stok manual dari staf harus disetujui admin. Pemakaian bahan saat pengerjaan otomatis mengikuti cabang pesanan.
+- Grafik pendapatan mengikuti waktu pembayaran WIB. Jumlah dan daftar pesanan mengikuti tanggal booking. Pilih satu hari untuk grafik per jam. Laporan refund dikelompokkan menurut waktu perubahan terakhir.
+
 ## Teknologi
 
 | Komponen | Keterangan |
@@ -25,7 +34,7 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | Frontend | Blade + Tailwind CSS v4 (tipografi **Poppins** & **Plus Jakarta Sans**) |
 | Data awal | Migration + seeder (akun demo lokal, 7 kategori, 45 layanan, 7 bahan beserta takaran contoh, 30 pesanan contoh) |
 | Export PDF | `barryvdh/laravel-dompdf` (opsional, otomatis fallback ke halaman siap cetak) |
-| Pengujian | PHPUnit, **61 tes fitur (572 assertions)** (`php artisan test`) |
+| Pengujian | PHPUnit, **73 tes fitur** (`php artisan test`) |
 
 ## Fitur Utama
 
@@ -49,7 +58,7 @@ Project ini disusun untuk Tugas Besar mata kuliah **Pengembangan Aplikasi Websit
 | Peran | Email | Password (Lokal) | Hak Akses |
 |---|---|---|---|
 | Admin | `admin@mrsshoebag.com` | `admin123` | Semua menu: dashboard & pendapatan, pesanan, stok & data bahan, laporan & export, layanan, kategori, customer, akun admin & staf |
-| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, tandai lunas kasir, catat stok bahan |
+| Staf | `staf@mrsshoebag.com` | `staf123` | Dashboard operasional (tanpa angka pendapatan), input & kelola pesanan, tandai lunas kasir, ajukan perubahan stok bahan |
 | Customer | `budi@example.com` | `password` | Booking, pembayaran Xendit, riwayat pesanan Saya, dan profil |
 
 Akun customer tambahan dari seeder: `sari@example.com` dan `dimas@example.com` (password lokal: `password`). Tamu juga dapat booking tanpa akun melalui tautan pesanan bertoken acak 40 karakter.
@@ -118,7 +127,7 @@ Buka aplikasi di browser: http://127.0.0.1:8000
 
 ## Pengujian
 
-Jalankan seluruh **61 tes fitur (572 assertions)** menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
+Jalankan seluruh **73 tes fitur** menggunakan PHPUnit (memakai SQLite in-memory sesuai `phpunit.xml`):
 
 ```bash
 php artisan test
@@ -159,5 +168,5 @@ resources/
 └── views/                        # Blade (layouts, partials, admin, customer, auth, emails)
 tests/
 └── Feature/                      # HakAksesTest, DataMasterTest, BookingDanLaporanTest, AturanBookingDanLoginTest,
-                                  # InputPesananStafTest, StokBahanTest, SecurityAuditRegressionTest (61 tes)
+                                  # InputPesananStafTest, StokBahanTest, SecurityAuditRegressionTest, RevisiPawTest
 ```

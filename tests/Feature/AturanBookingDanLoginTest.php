@@ -102,7 +102,7 @@ class AturanBookingDanLoginTest extends TestCase
         $this->assertSame(75000, $this->pesananTerbaru()->total);
     }
 
-    public function test_pesanan_lunas_tidak_bisa_ditolak_dan_tanggal_lunas_ikut_status(): void
+    public function test_pesanan_lunas_tidak_bisa_ditolak_dan_tanggal_lunas_terkunci(): void
     {
         $this->actingAs(User::where('role', 'staf')->first());
         $order = Order::paid()->firstOrFail();
@@ -111,7 +111,8 @@ class AturanBookingDanLoginTest extends TestCase
         $this->assertSame('lunas', $order->fresh()->payment_status);
 
         $this->put(route('admin.orders.update', $order), ['status' => $order->status, 'payment_status' => 'belum_bayar', 'total' => $order->total]);
-        $this->assertNull($order->fresh()->paid_at);
+        $this->assertEquals($order->paid_at, $order->fresh()->paid_at);
+        $this->assertSame('lunas', $order->fresh()->payment_status);
     }
 
     public function test_ajakan_antar_barang_hanya_sebelum_dikerjakan(): void

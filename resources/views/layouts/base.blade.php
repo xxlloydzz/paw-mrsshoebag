@@ -22,6 +22,19 @@
 </head>
 <body class="min-h-dvh @yield('body_class')">
     @yield('body')
+    <script>
+    document.addEventListener('input', event => {
+        const el = event.target;
+        if (!el.matches('input[name="phone"],input[name="whatsapp"]')) return;
+        const clean = el.value.replace(/[^\d+()\s-]/g, '');
+        if (clean !== el.value) {
+            el.value = clean;
+            el.setCustomValidity('Nomor telepon tidak boleh mengandung huruf. Periksa kembali angkanya.');
+            el.reportValidity();
+            el.setCustomValidity('');
+        }
+    }, true);
+    </script>
     @stack('scripts')
 </body>
 </html>

@@ -2,15 +2,16 @@
 
 @section('title', 'Booking')
 @section('heading', 'Booking treatment')
-@section('subheading', 'Barang diantar sendiri ke toko, bayar online otomatis atau di toko.')
+@section('subheading', 'Tunggu konfirmasi toko sebelum membayar secara online atau di kasir.')
 
 @section('content')
 <ol class="steps mb-10" id="steps">
-    <li class="now">Pilih barang</li><li>Treatment</li><li>Tambahan</li><li>Ringkasan</li><li>Pembayaran</li>
+    <li class="now">Pilih barang</li><li>Treatment</li><li>Tambahan</li><li>Ringkasan</li><li>Konfirmasi toko</li>
 </ol>
 
 <form id="bookingForm" method="POST" action="{{ route('customer.orders.store') }}" class="pb-32">
     @csrf
+    <input type="hidden" name="booking_key" value="{{ (string) Str::uuid() }}">
 
     {{-- 1. Pilih barang --}}
     <section data-screen="1">
@@ -96,12 +97,18 @@
                 <div class="well">
                     <h3 class="card-title">Kecepatan pengerjaan</h3>
                     <div class="grid gap-2">
-                        <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong>, estimasi standar, harga normal</span></label>
-                        <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, dikerjakan lebih cepat, 2x harga</span></label>
+                        <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong> · <span id="regularDays">Sesuai layanan</span>, harga normal</span></label>
+                        <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong> · <span id="expressDays">Lebih cepat</span>, 2x harga</span></label>
                     </div>
                     <div id="onSiteWrap" class="mt-4 border-t border-rule pt-4" hidden>
                         <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Home Service</strong> (dikerjakan di lokasi customer, khusus furnitur &amp; rumah), tambah @rupiah(config('laundry.on_site_fee'))</span></label>
-                        @error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
+                        <fieldset class="mt-4 grid gap-3" id="visit" disabled hidden>
+<label class="field"><span class="label">Alamat lengkap kunjungan</span><textarea class="input" name="visit_address" id="visitAddress" required minlength="8" maxlength="500">{{ old('visit_address') }}</textarea></label>
+@error('visit_address')<span class="error">{{ $message }}</span>@enderror
+<label class="field"><span class="label">Jadwal yang diinginkan (WIB)</span><input class="input" type="datetime-local" required name="visit_at" id="visitAt" min="{{ now()->addMinute()->format('Y-m-d\TH:i') }}" value="{{ old('visit_at') }}"></label>
+@error('visit_at')<span class="error">{{ $message }}</span>@enderror
+</fieldset>
+@error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
                     </div>
                 </div>
                 <div class="well">
@@ -183,6 +190,7 @@
         whatsapp: $('cWa').value,
         notes: $('notes').value,
         is_express: $('isExpress').checked,
+        address: $('visitAddress').value, visitAt: $('visitAt').value,
         on_site: $('onSite').checked,
         branch: $('branch').value,
       }));
@@ -224,6 +232,8 @@
         $('isExpress').checked = saved.is_express;
         $('speedRegular').checked = !saved.is_express;
       }
+      $('visitAddress').value = saved.address || '';
+      $('visitAt').value = saved.visitAt || '';
       if (typeof saved.on_site === 'boolean') $('onSite').checked = saved.on_site;
       if (saved.branch && BRANCHES[saved.branch]) $('branch').value = saved.branch;
       return Number(saved.step) || 1;
@@ -310,9 +320,13 @@
   }
 
   function syncOnSite() {
+    const days = Math.max(1,...cart.flatMap(it=>[it.serviceId,...it.addons].map(id=>byId[id].days)));
     const hasHomeItem = cart.some((it) => ON_SITE_CATS.includes(byId[it.serviceId].cat.key));
     $('onSiteWrap').hidden = !hasHomeItem;
     if (!hasHomeItem) $('onSite').checked = false;
+    $('visit').hidden = $('visit').disabled = !$('onSite').checked;
+    $('regularDays').textContent = days + ' hari';
+    $('expressDays').textContent = Math.ceil(days / 2) + ' hari';
     $('branchHeading').textContent = $('onSite').checked ? 'Cabang penanganan Home Service' : 'Antar barang ke';
   }
 
@@ -348,7 +362,7 @@
     $('count').textContent = cart.length + (pending ? 1 : 0);
     $('total').textContent = rp(total());
     const b = $('next');
-    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: cart.some(isQuote) ? 'Kirim booking' : 'Booking dan bayar' }[step];
+    const label = { 1: cart.length ? 'Lihat ringkasan' : 'Pilih barang dulu', 2: 'Lanjut', 3: 'Masukkan ke daftar', 4: 'Kirim booking' }[step];
     b.textContent = label;
     b.disabled = (step === 1 && !cart.length) || (step === 4 && !cart.length);
   }
@@ -396,7 +410,7 @@
   ['speedRegular', 'isExpress'].forEach((id) => $(id).addEventListener('change', () => { bar(); saveProgress(); }));
   $('onSite').addEventListener('change', () => { syncOnSite(); bar(); saveProgress(); });
   $('branch').addEventListener('change', () => { syncBranch(); saveProgress(); });
-  ['cName', 'cEmail', 'cWa', 'notes'].forEach((id) => $(id).addEventListener('input', saveProgress));
+  ['cName', 'cEmail', 'cWa', 'notes','visitAddress','visitAt'].forEach((id) => $(id).addEventListener('input', saveProgress));
 
   window.addEventListener('popstate', (e) => {
     const target = Number(e.state && e.state.bookingStep);

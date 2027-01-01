@@ -28,12 +28,18 @@
             @endforeach
         </select>
     </div>
+    @include('partials.branch-picker',['all'=>true,'branch'=>request('branch')])
     <button class="btn" type="submit">Tampilkan</button>
 </form>
 
+<p class="mb-4 text-sm">Pendapatan dan rata-rata mengikuti tanggal pembayaran. Daftar pesanan mengikuti tanggal masuk. Pemakaian stok negatif berarti pengembalian bersih.</p>
+<p>Cabang {{ $filters['branch'] ?? 'semua' }} · Refund berdasarkan pembaruan terakhir dalam periode ini</p>
+@forelse($refunds as $refund)
+<p>Refund {{ $refund->status }} · {{ $refund->jumlah }} transaksi · @rupiah($refund->nominal)</p>
+@empty<p>Tidak ada pembaruan refund.</p>@endforelse
 <dl class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <div class="card"><dt class="text-sm text-muted">Pendapatan lunas</dt><dd class="num metric-money mt-1">@rupiah($summary['revenue'])</dd></div>
-    <div class="card"><dt class="text-sm text-muted">Pesanan</dt><dd class="num metric-val mt-1">{{ $summary['orders'] }}</dd><dd class="text-sm text-muted">{{ $summary['paidOrders'] }} lunas, {{ $summary['cancelled'] }} dibatalkan</dd></div>
+    <div class="card"><dt class="text-sm text-muted">Pesanan</dt><dd class="num metric-val mt-1">{{ $summary['orders'] }}</dd><dd class="text-sm text-muted">{{ $summary['paidOrders'] }} pembayaran diterima, {{ $summary['cancelled'] }} dibatalkan</dd></div>
     <div class="card"><dt class="text-sm text-muted">Rata-rata per pesanan lunas</dt><dd class="num metric-money mt-1">@rupiah($summary['average'])</dd></div>
     <div class="card"><dt class="text-sm text-muted">Belum dibayar</dt><dd class="num metric-money mt-1">@rupiah($summary['unpaid'])</dd></div>
 </dl>

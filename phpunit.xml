@@ -18,6 +18,9 @@
         </include>
     </source>
     <php>
+        <env name="FONNTE_TOKEN" value="" force="true"/>
+        <env name="GOOGLE_PLACES_API_KEY" value="" force="true"/>
+        <env name="XENDIT_SECRET_KEY" value="" force="true"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

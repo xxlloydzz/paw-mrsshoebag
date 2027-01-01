@@ -8,17 +8,24 @@ use App\Services\BookingService;
 use App\Services\OrderNotifier;
 use App\Services\StockService;
 use App\Services\WhatsAppService;
+use App\Services\XenditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
     public function index(Request $request)
     {
+        $request->validate(['branch' => ['nullable', Rule::in(array_keys(config('laundry.branches')))], 'dari' => 'nullable|date', 'sampai' => 'nullable|date']);
         $orders = Order::with('items')
+            ->when($request->branch, fn ($q, $branch) => $q->where('branch', $branch))
+            ->when($request->dari, fn ($q, $date) => $q->whereDate('created_at', '>=', $date))
+            ->when($request->sampai, fn ($q, $date) => $q->whereDate('created_at', '<=', $date))
+            ->when($request->bayar, fn ($q) => $q->where('status', '!=', 'dibatalkan'))
             ->search($request->q)
             ->when($request->status, fn ($q, $status) => $q->where('status', $status))
             ->when($request->bayar, fn ($q, $bayar) => $q->where('payment_status', $bayar))
@@ -52,7 +59,7 @@ class OrderController extends Controller
         $order = DB::transaction(function () use ($request, $data) {
             $order = BookingService::create($data, [
                 'created_by' => $request->user()->id,
-                'items_received' => $request->boolean('items_received'),
+                'items_received' => ! $request->boolean('on_site') && $request->boolean('items_received'),
                 'status' => 'dikonfirmasi', // diinput staf sendiri, jadi tidak perlu dikonfirmasi lagi
             ]);
 
@@ -62,7 +69,7 @@ class OrderController extends Controller
             }
 
             if ($data['payment_status'] === 'lunas') {
-                if ($order->needs_quote) {
+                if ($order->needs_quote || $order->total < 1) {
                     throw ValidationException::withMessages(['total_final' => 'Isi harga final dulu sebelum pesanan ditandai lunas.']);
                 }
                 $order->update(['payment_status' => 'lunas', 'payment_method' => 'kasir', 'paid_at' => now()]);
@@ -76,7 +83,7 @@ class OrderController extends Controller
             return $this->sendNotification($order, 'Pesananmu sudah kami catat', $redirect);
         }
 
-        return $redirect->with('success', 'Pesanan ' . $order->code . ' berhasil dibuat.');
+        return $redirect->with('success', 'Pesanan '.$order->code.' berhasil dibuat.');
     }
 
     public function show(Order $order)
@@ -95,9 +102,9 @@ class OrderController extends Controller
     public function update(Request $request, Order $order)
     {
         $data = $request->validate([
-            'status' => 'required|in:' . implode(',', array_keys(Order::STATUSES)),
-            'payment_status' => 'required|in:' . implode(',', array_keys(Order::PAYMENT_STATUSES)),
-            'expected_payment_status' => 'nullable|in:' . implode(',', array_keys(Order::PAYMENT_STATUSES)),
+            'status' => 'required|in:'.implode(',', array_keys(Order::STATUSES)),
+            'payment_status' => 'required|in:'.implode(',', array_keys(Order::PAYMENT_STATUSES)),
+            'expected_payment_status' => 'nullable|in:'.implode(',', array_keys(Order::PAYMENT_STATUSES)),
             'estimated_done' => 'nullable|date',
             'total' => 'required|integer|min:0|max:1000000000', // total final bisa diubah (untuk harga rentang)
             'admin_note' => 'nullable|string|max:500',
@@ -129,10 +136,21 @@ class OrderController extends Controller
                 $stalePaidPreserved = true;
             }
 
+            $locked->validateChange($data);
+            if ($stalePaidPreserved && $data['status'] === 'dibatalkan') {
+                throw ValidationException::withMessages(['status' => 'Pembayaran baru masuk. Muat ulang dan periksa transaksi sebelum membatalkan.']);
+            }
+            if ($data['status'] === 'dibatalkan') {
+                if ($locked->payment_status === 'menunggu_verifikasi') {
+                    throw ValidationException::withMessages(['status' => 'Verifikasi pembayaran terlebih dahulu.']);
+                }
+                XenditService::cancelPayment($locked);
+            }
+            if (($request->boolean('items_received') || $data['status'] === 'diproses') && ! $locked->on_site && $data['status'] !== 'dibatalkan') {
+                $data['items_received'] = true;
+            }
             $statusChanged = $locked->status !== $data['status'];
             $isPaid = $data['payment_status'] === 'lunas';
-            // Lunas tanpa tanggal: misal customer bayar langsung di toko. Batal lunas: tanggalnya ikut dihapus.
-            $data['paid_at'] = $isPaid ? ($locked->paid_at ?? now()) : null;
 
             // Harga rentang / "tanya admin" menjadi final: customer baru boleh membayar.
             $priceFinalized = $locked->needs_quote && ($isPaid || $request->boolean('price_final'));
@@ -176,10 +194,10 @@ class OrderController extends Controller
         ]);
 
         if (($outcome['status_changed'] || $outcome['price_finalized']) && $request->boolean('notify')) {
-            return $this->sendNotification($order, $outcome['status_changed'] ? 'Status pesanan: ' . $order->statusLabel() : 'Harga final pesananmu sudah ada');
+            return $this->sendNotification($order, $outcome['status_changed'] ? 'Status pesanan: '.$order->statusLabel() : 'Harga final pesananmu sudah ada');
         }
 
-        $message = 'Pesanan ' . $order->code . ' berhasil diperbarui.';
+        $message = 'Pesanan '.$order->code.' berhasil diperbarui.';
         if ($outcome['stale_paid_preserved']) {
             $message .= ' Status pembayaran Lunas tetap dipertahankan karena pembayaran baru masuk sebelum form disimpan.';
         }
@@ -223,12 +241,14 @@ class OrderController extends Controller
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($request->action === 'lunas_kasir') {
-                if ($locked->payment_status === 'lunas' || $locked->status === 'dibatalkan' || $locked->needs_quote) {
-                    return ['ok' => false, 'message' => 'Pesanan tidak dapat ditandai lunas saat ini. Status: ' . $locked->paymentLabel() . '.'];
+                if (! $locked->canPay()) {
+                    return ['ok' => false, 'message' => 'Pesanan tidak dapat ditandai lunas saat ini. Status: '.$locked->paymentLabel().'.'];
                 }
+                XenditService::expirePending($locked);
                 $locked->update([
                     'payment_status' => 'lunas',
                     'payment_method' => 'kasir',
+                    'xendit_payment_channel' => null,
                     'paid_at' => now(),
                 ]);
 
@@ -236,8 +256,8 @@ class OrderController extends Controller
             }
 
             // Halaman admin bisa saja belum dimuat ulang dan bukti bayarnya sudah diproses orang lain.
-            if ($locked->payment_status !== 'menunggu_verifikasi') {
-                return ['ok' => false, 'message' => 'Tidak ada bukti bayar yang menunggu verifikasi. Status pembayaran sekarang: ' . $locked->paymentLabel() . '.'];
+            if ($locked->payment_status !== 'menunggu_verifikasi' || in_array($locked->status, ['dibatalkan', 'selesai', 'menunggu_konfirmasi']) || $locked->needs_quote || $locked->total < 1) {
+                return ['ok' => false, 'message' => 'Tidak ada bukti bayar yang menunggu verifikasi. Status pembayaran sekarang: '.$locked->paymentLabel().'.'];
             }
 
             if ($request->action === 'terima') {
@@ -274,7 +294,7 @@ class OrderController extends Controller
     // Kirim ulang konfirmasi (email + WhatsApp) dengan status saat ini.
     public function notify(Order $order)
     {
-        return $this->sendNotification($order, 'Info pesanan: ' . $order->statusLabel());
+        return $this->sendNotification($order, 'Info pesanan: '.$order->statusLabel());
     }
 
     private function sendNotification(Order $order, string $subject, ?RedirectResponse $redirect = null): RedirectResponse
@@ -284,7 +304,7 @@ class OrderController extends Controller
         $info = [];
         $info[] = match (true) {
             ! $order->email => 'Customer tidak punya email, kirim lewat WhatsApp',
-            $result['email_sent'] => 'Email terkirim ke ' . $order->email,
+            $result['email_sent'] => 'Email terkirim ke '.$order->email,
             default => 'Email GAGAL dikirim (cek pengaturan MAIL di .env)',
         };
         if ($result['wa_sent']) {
@@ -292,7 +312,7 @@ class OrderController extends Controller
         }
 
         return ($redirect ?? back())
-            ->with('success', 'Pesanan ' . $order->code . ' disimpan. ' . implode('. ', $info) . '.')
+            ->with('success', 'Pesanan '.$order->code.' disimpan. '.implode('. ', $info).'.')
             // Kalau WA otomatis tidak aktif, tampilkan tombol untuk kirim WA manual.
             ->with('wa_link', $result['wa_sent'] ? null : $result['wa_link']);
     }

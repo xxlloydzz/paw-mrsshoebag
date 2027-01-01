@@ -22,7 +22,7 @@ class SecurityHeaders
         }
 
         // Halaman pesanan memakai token query (?t=...), jadi jangan kirim Referer ke situs lain.
-        $isOrderTokenRoute = $request->is('customer/orders/*');
+        $isOrderTokenRoute = $request->is('customer/orders/*', 'reset-password/*');
         $response->headers->set(
             'Referrer-Policy',
             $isOrderTokenRoute ? 'no-referrer' : 'strict-origin-when-cross-origin'

@@ -10,6 +10,7 @@
 @section('content')
 <form id="orderForm" method="POST" action="{{ route('admin.orders.store') }}" class="grid items-start gap-6 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
     @csrf
+    <input type="hidden" name="booking_key" value="{{ (string) Str::uuid() }}">
     <div class="grid gap-6">
         <section class="card" aria-labelledby="cu">
             <h2 id="cu" class="card-title">Customer</h2>
@@ -34,6 +35,7 @@
                     @php $selectedBranch = old('branch', config('laundry.default_branch', 'minangkabau')); @endphp
                     <select class="input" id="branch" name="branch" required @error('branch') aria-invalid="true" @enderror>
                         @foreach (config('laundry.branches', []) as $key => $b)
+                            @continue(auth()->user()->isStaff() && auth()->user()->branch !== $key)
                             <option value="{{ $key }}" @selected($selectedBranch === $key)>{{ $b['name'] }}</option>
                         @endforeach
                     </select>
@@ -62,12 +64,18 @@
             {{-- Saat form dimuat ulang karena error, pakai pilihan terakhir staf. Pertama kali dibuka: tercentang. --}}
             <label class="check"><input type="checkbox" name="items_received" value="1" @checked(old('_token') ? old('items_received') : true)><span><strong>Barang sudah diterima</strong> di toko</span></label>
             <div class="mt-3 grid gap-2 border-t border-rule pt-3">
-                <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong>, estimasi standar</span></label>
-                <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong>, 2x harga</span></label>
+                <label class="check"><input type="radio" id="speedRegular" name="is_express" value="0" @checked(! old('is_express'))><span><strong>Reguler</strong> · <span id="regularDays">Sesuai layanan</span></span></label>
+                <label class="check"><input type="radio" id="isExpress" name="is_express" value="1" @checked(old('is_express'))><span><strong>Express</strong> · <span id="expressDays">Lebih cepat</span>, 2x harga</span></label>
             </div>
             <div id="onSiteWrap" class="mt-3 border-t border-rule pt-3" hidden>
                 <label class="check"><input type="checkbox" id="onSite" name="on_site" value="1" @checked(old('on_site'))><span><strong>Home Service</strong> (furnitur &amp; rumah), tambah @rupiah(config('laundry.on_site_fee'))</span></label>
-                @error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
+                <fieldset class="mt-4 grid gap-3" id="visit" disabled hidden>
+<label class="field"><span class="label">Alamat lengkap kunjungan</span><textarea class="input" name="visit_address" id="visitAddress" required minlength="8" maxlength="500">{{ old('visit_address') }}</textarea></label>
+@error('visit_address')<span class="error">{{ $message }}</span>@enderror
+<label class="field"><span class="label">Jadwal yang diinginkan (WIB)</span><input class="input" type="datetime-local" required name="visit_at" id="visitAt" min="{{ now()->addMinute()->format('Y-m-d\TH:i') }}" value="{{ old('visit_at') }}"></label>
+@error('visit_at')<span class="error">{{ $message }}</span>@enderror
+</fieldset>
+@error('on_site')<span class="error mt-1 block">{{ $message }}</span>@enderror
             </div>
         </section>
 
@@ -173,10 +181,12 @@
     let items = 0;
     let quote = false;
     let hasHomeItem = false;
+    let days = 1;
     const rows = [...$('rows').children];
     rows.forEach((row) => {
       const s = byId[part(row, 'service_id').value];
       const addons = [...row.querySelectorAll('[data-addons] input:checked')].map((x) => byId[x.value]);
+      days = Math.max(days, s?.days || 1, ...addons.map(a=>a.days));
       const line = s ? (s.price + addons.reduce((t, a) => t + a.price, 0)) * cleanQty(s, part(row, 'qty').value) : 0;
       quote = quote || Boolean(s && s.quote) || addons.some((a) => a.quote);
       hasHomeItem = hasHomeItem || Boolean(s && ON_SITE_CATS.includes(s.cat.key));
@@ -186,6 +196,12 @@
     });
     $('onSiteWrap').hidden = !hasHomeItem;
     if (!hasHomeItem) $('onSite').checked = false;
+    const received = document.querySelector('[name=items_received]');
+    received.disabled = $('onSite').checked;
+    if (received.disabled) received.checked = false;
+    $('visit').hidden = $('visit').disabled = !$('onSite').checked;
+    $('regularDays').textContent = days + ' hari';
+    $('expressDays').textContent = Math.ceil(days / 2) + ' hari';
     $('finalField').hidden = !quote;
     $('total_final').disabled = !quote;
     const sum = ($('isExpress').checked ? items * EXPRESS : items) + ($('onSite').checked ? ON_SITE : 0);

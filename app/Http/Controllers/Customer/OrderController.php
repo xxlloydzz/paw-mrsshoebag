@@ -8,6 +8,7 @@ use App\Services\BookingService;
 use App\Services\OrderNotifier;
 use App\Services\WhatsAppService;
 use App\Services\XenditService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,7 @@ class OrderController extends Controller
         ]);
     }
 
-    // Simpan booking, kirim konfirmasi, lalu lanjut ke pembayaran QRIS.
+    // Simpan booking, kirim konfirmasi, lalu tunggu konfirmasi toko.
     public function store(Request $request)
     {
         $data = $request->validate(
@@ -45,14 +46,21 @@ class OrderController extends Controller
 
         OrderNotifier::notify($order, 'Booking kamu sudah kami terima');
 
-        // Harga belum final: customer menunggu harga dari toko dulu, belum bayar.
-        if (! $order->canPay()) {
-            return redirect()->to($order->link('show'))
-                ->with('success', 'Booking ' . $order->code . ' berhasil! Toko akan mengonfirmasi harga final sebelum kamu membayar.');
+        return redirect()->to($order->link())
+            ->with('success', 'Booking '.$order->code.' diterima. Tunggu konfirmasi toko sebelum membayar.')
+            ->with('clear_booking', true);
+    }
+
+    public function invoice(Request $request, Order $order)
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->payment_status === 'lunas' && $order->status !== 'dibatalkan', 404);
+        $pdf = Pdf::loadView('customer.orders.invoice', ['order' => $order->load('items')]);
+        if (getenv('VERCEL') || isset($_ENV['VERCEL'])) {
+            $pdf->setOption(['tempDir' => '/tmp/dompdf', 'fontDir' => '/tmp/dompdf', 'fontCache' => '/tmp/dompdf']);
         }
 
-        return redirect()->to($order->link('pay'))
-            ->with('success', 'Booking ' . $order->code . ' berhasil! Silakan selesaikan pembayaran secara online atau bayar di toko.');
+        return $pdf->download('Invoice-'.$order->code.'.pdf')->header('Cache-Control', 'private, no-store');
     }
 
     // Boleh dibuka oleh pemilik akun, atau siapa pun yang memegang link berisi token (?t=...).
@@ -146,15 +154,16 @@ class OrderController extends Controller
                 return false;
             }
 
+            XenditService::expirePending($locked);
             $locked->update(['status' => 'dibatalkan']);
 
             return true;
         });
 
         if (! $cancelled) {
-            return back()->with('error', 'Booking yang sudah dibayar / dikonfirmasi tidak bisa dibatalkan. Silakan hubungi admin.');
+            return back()->with('error', 'Booking yang sudah dibayar, diterima atau dikerjakan tidak bisa dibatalkan. Silakan hubungi admin.');
         }
 
-        return back()->with('success', 'Booking ' . $order->code . ' dibatalkan.');
+        return back()->with('success', 'Booking '.$order->code.' dibatalkan.');
     }
 }

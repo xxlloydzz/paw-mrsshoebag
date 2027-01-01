@@ -8,6 +8,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -45,7 +46,7 @@ class StokBahanTest extends TestCase
         return BookingService::create([
             'customer_name' => 'Tamu', 'whatsapp' => '081234567890',
             'items' => [['service_id' => $this->layanan->id, 'item_name' => 'Sneakers', 'qty' => $qty, 'addons' => $addons]],
-        ]);
+        ], ['status' => 'dikonfirmasi']);
     }
 
     private function ubahStatus(Order $order, string $status): TestResponse
@@ -69,7 +70,7 @@ class StokBahanTest extends TestCase
         $this->assertSame(40.0, $this->stok()); // 2 pasang x 30 ml
 
         $this->ubahStatus($order, 'siap_diambil');
-        $this->ubahStatus($order, 'selesai');
+        $this->ubahStatus($order, 'selesai')->assertSessionHasErrors('status');
         $this->assertSame(40.0, $this->stok()); // tidak dipotong lagi
 
         $this->assertDatabaseHas('stock_movements', ['material_id' => $this->bahan->id, 'order_id' => $order->id, 'type' => 'pakai', 'amount' => -60, 'stock_after' => 40]);
@@ -91,16 +92,16 @@ class StokBahanTest extends TestCase
 
         $this->ubahStatus($order, 'diproses')->assertSessionHasErrors('status');
         $this->assertStringContainsString('Bahan Uji (butuh 120 ml, sisa 100 ml)', session('errors')->first('status'));
-        $this->assertSame('menunggu_konfirmasi', $order->fresh()->status);
+        $this->assertSame('dikonfirmasi', $order->fresh()->status);
         $this->assertSame(100.0, $this->stok());
     }
 
-    public function test_stok_kembali_kalau_batal_dikerjakan_tapi_tidak_kalau_pesanan_dibatalkan(): void
+    public function test_stok_tidak_berubah_saat_status_mundur_ditolak(): void
     {
         $order = $this->pesanan(1);
         $this->ubahStatus($order, 'diproses');
-        $this->ubahStatus($order->fresh(), 'dikonfirmasi'); // salah klik, mundur lagi
-        $this->assertSame(100.0, $this->stok());
+        $this->ubahStatus($order->fresh(), 'dikonfirmasi')->assertSessionHasErrors('status');
+        $this->assertSame(70.0, $this->stok());
 
         $this->ubahStatus($order->fresh(), 'diproses');
         $this->assertSame(70.0, $this->stok());
@@ -111,21 +112,34 @@ class StokBahanTest extends TestCase
         $this->assertSame(70.0, $this->stok());
     }
 
+    private function approve(float $before): void
+    {
+        $this->assertSame($before, $this->stok());
+        $id = DB::table('stock_requests')->max('id');
+        $this->masukSebagai('admin');
+        $this->post(route('admin.stock.review', $id), ['decision' => 'disetujui'])->assertRedirect();
+        $this->post(route('admin.stock.review', $id), ['decision' => 'disetujui'])->assertStatus(409);
+        $this->masukSebagai('staf');
+    }
+
     public function test_staf_mencatat_stok_masuk_rusak_dan_hitung_ulang(): void
     {
         $url = route('admin.materials.adjust', $this->bahan);
 
         $this->post($url, ['type' => 'masuk', 'qty' => 50.5])->assertSessionHasNoErrors();
+        $this->approve(100);
         $this->assertSame(150.5, $this->stok());
 
         $this->post($url, ['type' => 'keluar', 'qty' => 10, 'note' => 'Botol tumpah']);
+        $this->approve(150.5);
         $this->assertSame(140.5, $this->stok());
 
         $this->post($url, ['type' => 'koreksi', 'qty' => 120, 'note' => 'Hitung akhir bulan']);
+        $this->approve(140.5);
         $this->assertSame(120.0, $this->stok());
 
         $this->get(route('admin.materials.show', $this->bahan))->assertOk()->assertSee('Botol tumpah')->assertSee('-20,5 ml');
-        $this->assertDatabaseHas('stock_movements', ['type' => 'koreksi', 'amount' => -20.5, 'user_id' => auth()->id()]);
+        $this->assertDatabaseHas('stock_movements', ['type' => 'koreksi', 'amount' => -20.5, 'user_id' => User::where('role', 'admin')->first()->id]);
     }
 
     public function test_catatan_stok_yang_tidak_valid_ditolak(): void
@@ -169,7 +183,10 @@ class StokBahanTest extends TestCase
         $this->assertSame(200.0, $lem->fresh()->stock);
 
         $this->delete(route('admin.materials.destroy', $lem))->assertRedirect();
-        $this->assertModelMissing($lem);
+        $this->assertModelExists($lem);
+        $empty = Material::create(['name' => 'Kosong', 'unit' => 'ml']);
+        $this->delete(route('admin.materials.destroy', $empty));
+        $this->assertModelMissing($empty);
 
         $this->delete(route('admin.materials.destroy', $this->bahan))->assertSessionHas('error'); // masih dipakai layanan
         $this->assertModelExists($this->bahan);
@@ -186,7 +203,7 @@ class StokBahanTest extends TestCase
         $this->put(route('admin.services.update', $this->layanan), $data + ['materials' => [$this->bahan->id => 45, $lain->id => '']])->assertSessionHasNoErrors();
         $this->assertEquals([$this->bahan->id => 45], $this->layanan->materials()->pluck('qty', 'materials.id')->all());
 
-        $this->put(route('admin.services.update', $this->layanan), $data + ['materials' => [$this->bahan->id => -5]])->assertSessionHasErrors('materials.' . $this->bahan->id);
+        $this->put(route('admin.services.update', $this->layanan), $data + ['materials' => [$this->bahan->id => -5]])->assertSessionHasErrors('materials.'.$this->bahan->id);
     }
 
     public function test_peringatan_stok_menipis_dan_laporan_stok(): void

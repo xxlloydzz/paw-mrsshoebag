@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Order extends Model
 {
@@ -14,14 +16,14 @@ class Order extends Model
     public const QUOTE_NOTE = 'Sebagian harga masih perkiraan (rentang / tanya admin). Admin akan mengonfirmasi harga final.';
 
     // Urutan status pesanan dari awal sampai akhir.
-public const STATUSES = [
-    'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
-    'dikonfirmasi' => 'Dikonfirmasi',
-    'diproses' => 'Sedang Dikerjakan',
-    'siap_diambil' => 'Sudah Siap Diambil / Diantar',
-    'selesai' => 'Selesai',
-    'dibatalkan' => 'Dibatalkan',
-];
+    public const STATUSES = [
+        'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
+        'dikonfirmasi' => 'Dikonfirmasi',
+        'diproses' => 'Sedang Dikerjakan',
+        'siap_diambil' => 'Sudah Siap Diambil / Diantar',
+        'selesai' => 'Selesai',
+        'dibatalkan' => 'Dibatalkan',
+    ];
 
     // Warna label untuk tiap status (lihat partials/badge.blade.php).
     public const STATUS_CHIPS = [
@@ -56,12 +58,13 @@ public const STATUSES = [
     ];
 
     protected $fillable = [
-        'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'branch', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'xendit_invoice_id', 'xendit_external_id', 'xendit_invoice_url', 'xendit_invoice_amount', 'xendit_payment_channel', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
+        'visit_at', 'visit_address', 'booking_key', 'code', 'user_id', 'created_by', 'access_token', 'customer_name', 'email', 'whatsapp', 'branch', 'notes', 'is_express', 'on_site', 'items_received', 'status', 'total', 'needs_quote', 'payment_status', 'payment_method', 'payment_proof', 'xendit_invoice_id', 'xendit_external_id', 'xendit_invoice_url', 'xendit_invoice_amount', 'xendit_payment_channel', 'xendit_payment_request_id', 'paid_at', 'estimated_done', 'stock_used_at', 'admin_note',
     ];
 
     protected function casts(): array
     {
         return [
+            'visit_at' => 'datetime',
             'estimated_done' => 'date',
             'paid_at' => 'datetime',
             'is_express' => 'boolean',
@@ -88,6 +91,22 @@ public const STATUSES = [
     // Setiap pesanan baru otomatis dapat token acak untuk link pesanan.
     protected static function booted(): void
     {
+        static::addGlobalScope('cabang', function (Builder $query) {
+            if (auth()->user()?->isStaff()) {
+                $query->where('orders.branch', auth()->user()->branch);
+            }
+        });
+        static::updated(function (Order $order) {
+            $changes = [];
+            foreach (['status', 'payment_status', 'total', 'items_received', 'needs_quote'] as $field) {
+                if ($order->wasChanged($field)) {
+                    $changes[] = $field.' '.$order->getRawOriginal($field).' → '.$order->getAttributes()[$field];
+                }
+            }
+            if ($changes) {
+                $order->recordEvent(implode(', ', $changes));
+            }
+        });
         static::creating(function (Order $order) {
             $order->access_token ??= Str::random(40);
         });
@@ -96,7 +115,7 @@ public const STATUSES = [
     // Link pesanan yang bisa dibuka tanpa login, cth $order->link('pay').
     public function link(string $page = 'show'): string
     {
-        return route('customer.orders.' . $page, ['order' => $this, 't' => $this->access_token]);
+        return route('customer.orders.'.$page, ['order' => $this, 't' => $this->access_token]);
     }
 
     // Detail cabang tujuan pengantaran barang (fallback ke cabang default).
@@ -159,7 +178,7 @@ public const STATUSES = [
     public static function generateCode(): string
     {
         do {
-            $code = 'MSB-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $code = 'MSB-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (self::where('code', $code)->exists());
 
         return $code;
@@ -219,14 +238,14 @@ public const STATUSES = [
     // Pesanan yang harganya belum final belum boleh dibayar.
     public function canPay(): bool
     {
-        return $this->payment_status === 'belum_bayar' && $this->status !== 'dibatalkan'
+        return $this->payment_status === 'belum_bayar' && in_array($this->status, ['dikonfirmasi', 'diproses', 'siap_diambil'], true)
             && ! $this->needs_quote && $this->total > 0;
     }
 
     // Barang masih perlu diantar customer ke toko (bukan on-site, belum diterima, dan belum dikerjakan).
     public function needsDropOff(): bool
     {
-        return ! $this->on_site && ! $this->items_received && in_array($this->status, ['menunggu_konfirmasi', 'dikonfirmasi'], true);
+        return ! $this->on_site && ! $this->items_received && $this->status === 'dikonfirmasi';
     }
 
     public function paymentLabel(): string
@@ -238,7 +257,7 @@ public const STATUSES = [
     public function paymentMethodLabel(): string
     {
         if ($this->xendit_payment_channel) {
-            return 'Xendit (' . $this->xendit_payment_channel . ')';
+            return 'Xendit ('.$this->xendit_payment_channel.')';
         }
 
         return match ($this->payment_method) {
@@ -249,9 +268,52 @@ public const STATUSES = [
         };
     }
 
-    // Pesanan masih bisa dibatalkan customer hanya saat belum dikonfirmasi.
     public function canBeCancelled(): bool
     {
-        return $this->status === 'menunggu_konfirmasi';
+        return in_array($this->status, ['menunggu_konfirmasi', 'dikonfirmasi'], true)
+            && $this->payment_status === 'belum_bayar' && ! $this->items_received;
+    }
+
+    public function recordEvent(string $message): void
+    {
+        DB::table('order_events')->insert([
+            'order_id' => $this->id, 'user_id' => auth()->id(),
+            'actor' => auth()->user()?->name ?? 'Sistem / tamu',
+            'description' => $message, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function nextStatuses(): array
+    {
+        $next = match ($this->status) {
+            'menunggu_konfirmasi' => ['dikonfirmasi'],
+            'dikonfirmasi' => ['diproses'],
+            'diproses' => ['siap_diambil'],
+            'siap_diambil' => $this->payment_status === 'lunas' ? ['selesai'] : [],
+            default => [],
+        };
+        if (in_array($this->status, ['menunggu_konfirmasi', 'dikonfirmasi'], true)
+            && (($this->status === 'menunggu_konfirmasi' && $this->canBeCancelled()) || auth()->user()?->isOwner())) {
+            $next[] = 'dibatalkan';
+        }
+
+        return array_intersect_key(self::STATUSES, array_flip([$this->status, ...$next]));
+    }
+
+    public function validateChange(array $data): void
+    {
+        if (in_array($this->status, ['selesai', 'dibatalkan'], true)
+            || ! isset($this->nextStatuses()[$data['status']])) {
+            throw ValidationException::withMessages(['status' => 'Perubahan status tidak diizinkan. Pastikan pembayaran lunas sebelum selesai.']);
+        }
+        if ($data['payment_status'] !== $this->payment_status) {
+            throw ValidationException::withMessages(['payment_status' => 'Gunakan tombol pembayaran kasir atau verifikasi pembayaran.']);
+        }
+        if ((int) $data['total'] !== (int) $this->total && ($this->payment_status !== 'belum_bayar' || $this->xendit_invoice_id)) {
+            throw ValidationException::withMessages(['total' => 'Harga terkunci karena tagihan atau pembayaran sudah tercatat.']);
+        }
+        if ((! $this->needs_quote && $data['total'] < 1) || ($this->needs_quote && $data['status'] === 'diproses' && ! request()->boolean('price_final'))) {
+            throw ValidationException::withMessages(['total' => 'Tetapkan harga final sebelum pengerjaan.']);
+        }
     }
 }

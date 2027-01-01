@@ -59,7 +59,7 @@
         <div class="wrap py-16 sm:py-24 lg:mr-0 lg:max-w-[45rem]">
             <h2 id="flow-title" class="max-w-[12ch] text-section">Bayar online, antar ke toko.</h2>
             <ol class="mt-8 grid gap-5">
-                @foreach ([['Booking', 'Pilih barang, treatment, dan tambahannya.'], ['Bayar online', 'QRIS, VA, atau e-wallet — otomatis lunas.'], ['Antar ke toko', 'Konfirmasi masuk lewat email dan WhatsApp.']] as $i => [$title, $text])
+                @foreach ([['Booking', 'Pilih barang, treatment, dan tambahannya.'], ['Konfirmasi toko', 'Tunggu toko menerima pesanan dan menetapkan harga final.'], ['Pembayaran', 'Bayar online atau di kasir saat mengantar barang.']] as $i => [$title, $text])
                     <li class="grid grid-cols-[3rem_minmax(0,1fr)] items-baseline gap-3 border-t border-rule pt-4">
                         <span class="font-display text-4xl leading-none">{{ $i + 1 }}</span>
                         <span><strong class="block">{{ $title }}</strong><span class="text-ink-2">{{ $text }}</span></span>

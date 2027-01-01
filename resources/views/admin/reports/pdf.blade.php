@@ -42,6 +42,10 @@
         </tr>
     </table>
 
+<p>Cabang {{ $filters['branch'] ?? 'semua' }} · Refund berdasarkan pembaruan terakhir dalam periode ini</p>
+@forelse($refunds as $refund)
+<p>Refund {{ $refund->status }} · {{ $refund->jumlah }} transaksi · @rupiah($refund->nominal)</p>
+@empty<p>Tidak ada pembaruan refund.</p>@endforelse
     <h2>Layanan paling laku</h2>
     <table class="list">
         <thead><tr><th>Layanan</th><th class="r">Jumlah barang</th><th class="r">Nilai treatment</th></tr></thead>
