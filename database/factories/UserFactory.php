@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 
-class UserFactory extends Factory
+class UserFactory extends Factory // pembuatan data user dummy untuk testing dan seeding
 {
     
-    protected static ?string $password;
+    protected static ?string $password; //  menyimpan hash agar tidak dibuat berulang kali
 
   
-    public function definition(): array
+    public function definition(): array  // nilai default untuk setiap user dummy
     {
         return [
             'name' => fake()->name(),

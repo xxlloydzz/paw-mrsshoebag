@@ -1,6 +1,3 @@
-/* Hallmark · theme: brand (chocolate primary from the Mrs. Shoe & Bag Linktree; peony + champagne for buttons and small marks) · direction: sweet-shop stationery after the owner's reference (grid paper, scalloped edges, punched ticket, check band, stripes) · display: Poppins · body: Plus Jakarta Sans · nav: chocolate slab with scalloped hem · footer: chocolate letter close · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, stationery motifs are borrowed from the reference; they carry the owner's real items (category index, pricelist numbers, order ticket) rather than decoration alone */
-
 /* Tailwind CSS v4. Sumber: file ini. Hasil build: public/build (npm run build), atau public/css/app.css (cadangan tanpa npm). */
 @import 'tailwindcss';
 
